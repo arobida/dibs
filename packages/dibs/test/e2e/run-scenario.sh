@@ -50,6 +50,11 @@ agent)
   echo "$sid $blk" > $ROOT/agents/$name; cat $ROOT/agents/$name ;;
 say)
   name=${1:?NAME}; read sid blk < $ROOT/agents/$name
+  # Claude Code can take over a minute to start and drops input sent before its prompt footer shows.
+  if [[ -f $ROOT/agents/$name.claude ]]; then
+    for i in {1..90}; do rex capture -s $sid -b $blk 2>/dev/null | grep -q "don't ask on" && break; sleep 2; done
+    sleep 2
+  fi
   rex send -s $sid -b $blk "${2:?prompt}" && rex send-key -s $sid -b $blk enter
   echo "$(now) $name: $2" >> $E/prompts.log ;;
 watch)
