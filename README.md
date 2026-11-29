@@ -93,7 +93,7 @@ Existing skill files and conflicting configuration or server entries are preserv
 
 Saved storage is not rolled back when connection, agent setup, or verification fails; `init` exits 1 for those errors. Pending setup can exit 0. `init --json` emits one JSON document with nested `connection`, `agentSetup`, and `doctor` results plus pending instructions. JSON mode does not prompt; inspect these results rather than treating exit 0 as completed setup.
 
-Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, and `todo_resolve`, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
+Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, and `todo_link_resolve`, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
 
 Doctor warns when CLI ownership falls back to a shared name. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change the [claim semantics](#cli).
 

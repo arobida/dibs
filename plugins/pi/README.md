@@ -14,7 +14,7 @@ Run `/reload` in Pi after installation or after you edit a `config.json`.
 
 ## Tools
 
-`todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link` and `todo_resolve`. The task fields they read and write are in the [main README](../../README.md#tasks).
+`todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link` and `todo_link_resolve`. The task fields they read and write are in the [main README](../../README.md#tasks).
 
 ## Task panel
 

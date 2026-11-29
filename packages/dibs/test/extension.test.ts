@@ -8,7 +8,7 @@ process.env.DIBS_HOME = (await import("node:fs")).mkdtempSync(`${(await import("
 const { default: extension } = await import("../../../plugins/pi/index.ts");
 
 const regTools: Record<string, any> = {};
-const toolFor: Record<string, [string, any?]> = { list: ["todo_list"], ready: ["todo_list", { ready: true }], create: ["todo_create"], edit: ["todo_edit"], start: ["todo_status", { status: "started" }], complete: ["todo_status", { status: "completed" }], link: ["todo_link"], resolve: ["todo_resolve"] };
+const toolFor: Record<string, [string, any?]> = { list: ["todo_list"], ready: ["todo_list", { ready: true }], create: ["todo_create"], edit: ["todo_edit"], start: ["todo_status", { status: "started" }], complete: ["todo_status", { status: "completed" }], link: ["todo_link"], resolve: ["todo_link_resolve"] };
 // Test shim: old {action} calls dispatch to the six tools.
 function shimTool(t: any) {
  regTools[t.name] = t;
@@ -27,7 +27,7 @@ test("registers the existing tool, command, shortcuts, and lifecycle hooks", () 
   registerShortcut: (key: string) => shortcuts.push(key),
   on: (event: string) => events.push(event),
  } as any);
- expect(tools.map(t => t.name)).toEqual(["todo_list", "todo_create", "todo_edit", "todo_status", "todo_link", "todo_resolve"]);
+ expect(tools.map(t => t.name)).toEqual(["todo_list", "todo_create", "todo_edit", "todo_status", "todo_link", "todo_link_resolve"]);
  expect(commands).toEqual(["todos"]);
  expect(shortcuts).toEqual(["ctrl+shift+t", "ctrl+shift+v"]);
  expect(events).toEqual(["session_shutdown", "session_start", "before_agent_start"]);

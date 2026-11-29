@@ -22,8 +22,13 @@ setup)
     (cd $ROOT && npm i --silent --prefix pkg @dibs.ai/dibs@$DIBS_VERSION @dibs.ai/pi@$DIBS_VERSION)
   fi
   ln -s $ROOT/pkg/node_modules/.bin/dibs $ROOT/bin/dibs
-  # Claude Code plugin from this checkout, with its MCP server pinned to the CLI under test.
-  repo=${0:A:h:h:h:h:h}; (cd $repo && nub run build:agent claude-code >/dev/null) && cp -R $repo/dist/claude-code $ROOT/claude-plugin
+  # Claude Code plugin (checkout for local, else the release tag + npm skill, as build-agent.ts assembles it), MCP pinned to the CLI under test.
+  if [[ $DIBS_VERSION == local ]]; then
+    repo=${0:A:h:h:h:h:h}; (cd $repo && nub run build:agent claude-code >/dev/null) && cp -R $repo/dist/claude-code $ROOT/claude-plugin
+  else
+    git clone -q --depth 1 --branch v$DIBS_VERSION https://github.com/arobida/dibs.git $ROOT/src 2>/dev/null
+    cp -R $ROOT/src/plugins/claude-code $ROOT/claude-plugin && cp -R $ROOT/pkg/node_modules/@dibs.ai/dibs/skills $ROOT/claude-plugin/
+  fi
   printf '{"mcpServers":{"dibs":{"command":"%s/bin/dibs","args":["mcp"]}}}\n' $ROOT > $ROOT/claude-plugin/.mcp.json
   printf 'export DIBS_TRUST=1 DIBS_HOME=%s\nexport PATH=%s/bin:$PATH\n' $ROOT/home $ROOT > $ROOT/env.sh
   mk() { DIBS_SESSION=orchestrator pdibs create "$@" | sed -E 's/^Created task ([^ ]+).*/\1/'; }
@@ -86,7 +91,7 @@ collect)
   if [[ -f $W/plan.md ]]; then  # scenario 5: task links in a Markdown file
     cp $W/plan.md $E/
     ok 'grep -qE "\]\(dibs://[^/]+/$B\)" $W/plan.md' "plan.md has a Markdown dibs:// link to B"
-    ok '[[ $(grep -cE "tool todo_resolve .*dibs://" $E/*-tools.log /dev/null | awk -F: "{s+=\$NF} END {print s}") -ge 2 ]]' "todo_resolve called on a dibs:// link at least twice"
+    ok '[[ $(grep -cE "tool todo_link_resolve .*dibs://" $E/*-tools.log /dev/null | awk -F: "{s+=\$NF} END {print s}") -ge 2 ]]' "todo_link_resolve called on a dibs:// link at least twice"
     ok 'grep -qE "tool todo_link " $E/*-tools.log /dev/null' "todo_link used to write the link"
   fi
   } | tee $E/checks.txt

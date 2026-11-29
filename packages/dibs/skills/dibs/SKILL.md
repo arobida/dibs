@@ -23,7 +23,7 @@ For enabled Things, use `dibs init --connect` after consent. Have the user enter
 
 Init runs doctor automatically. Use `dibs doctor --json` for standalone read-only checks without commands, external contacts, locks, or writes. Init errors leave saved state intact; pending setup can exit 0, so inspect `connection`, `agentSetup`, `doctor`, and their instructions in `init --json` output.
 
-After reload/restart, inspect your tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, and `todo_resolve` without invoking task tools or syncing. Report missing tools as unverified setup. Configuration evidence and installed packages do not prove tools loaded in this session. See the [setup reference](https://github.com/arobida/dibs#init-and-doctor).
+After reload/restart, inspect your tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, and `todo_link_resolve` without invoking task tools or syncing. Report missing tools as unverified setup. Configuration evidence and installed packages do not prove tools loaded in this session. See the [setup reference](https://github.com/arobida/dibs#init-and-doctor).
 
 ## Commands
 
@@ -52,6 +52,7 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 
 - Prefix every command with `DIBS_AGENT=<your agent name>` (e.g. `DIBS_AGENT=claude-code dibs create ...`) so tasks record who created them.
 - If `dibs` is not on your PATH, run `npx -y @dibs.ai/dibs` in its place (e.g. `npx -y @dibs.ai/dibs list`).
+- Given a `dibs://` link, read it with `todo_link_resolve` (or `dibs resolve`) first. Never take the task id out of the URL by hand.
 - Ids accept a unique prefix: `dibs start a1b` works when only one id starts with `a1b`.
 - Keep the name short. Put details, context, and acceptance criteria in `--description`.
 - Run `start` before you begin a task. A started task stays claimed until `complete`. `start` refuses a task while any of its blockers is open. `--force` overrides another agent's claim or an open block, and only the session that created the task may use it. If you didn't create the task, report the claim or block and stop.

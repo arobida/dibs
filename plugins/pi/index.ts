@@ -132,7 +132,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 		force: Type.Optional(Type.Boolean({ description: "Only for the session that created the task: override another live session's claim, or start despite open blockers" })),
 	}));
 	tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", Type.Object({ id: Id }));
-	tool("todo_resolve", "Read the task behind a dibs:// link, from any project.", Type.Object({ url: Type.String({ description: "A dibs://<project-id>/<task-id> link" }) }));
+	tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", Type.Object({ url: Type.String({ description: "A dibs://<project-id>/<task-id> link" }) }), "resolve");
 
 	pi.registerCommand("todos", {
 		description: "Show tasks or move todo.txt: /todos [current|project|completed|export <path>|import <path>|migrate .dibs|.agents/dibs|scope project|global|connect things <token>] [--global]", 

@@ -32,8 +32,8 @@ async function act(action: string, p: Record<string, any>): Promise<string> {
 
 const Id = z.string().describe("Task id, or any unique prefix (e.g. a1b2c3 for proj-a1b2c3)");
 const server = new McpServer({ name: "dibs", version });
-const tool = (name: string, description: string, inputSchema: z.ZodRawShape) => server.registerTool(name, { description, inputSchema }, async (params: any) => {
-	try { return { content: [{ type: "text" as const, text: await act(name.slice(5), { ...params }) }] }; }
+const tool = (name: string, description: string, inputSchema: z.ZodRawShape, action = name.slice(5)) => server.registerTool(name, { description, inputSchema }, async (params: any) => {
+	try { return { content: [{ type: "text" as const, text: await act(action, { ...params }) }] }; }
 	catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 });
 tool("todo_list", "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", {
@@ -61,7 +61,7 @@ tool("todo_status", "Start or complete a task. Starting claims it for this sessi
 	force: z.boolean().optional().describe("Only for the session that created the task: override another live session's claim, or start despite open blockers"),
 });
 tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", { id: Id });
-tool("todo_resolve", "Read the task behind a dibs:// link, from any project.", { url: z.string().describe("A dibs://<project-id>/<task-id> link") });
+tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", { url: z.string().describe("A dibs://<project-id>/<task-id> link") }, "resolve");
 server.registerTool("todo_panel", {
 	description: "Task panel rows for agent UIs (JSON). Not for answering the user: use todo_list.",
 	inputSchema: {

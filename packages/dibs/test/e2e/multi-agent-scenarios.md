@@ -93,16 +93,16 @@ Agents get their work from a `dibs://` link in a shared Markdown file instead of
 4. After A is done, Claude starts agent L and sends: `Read plan.md. Do the dibs task linked under Handoff: read it with the dibs task tools, claim it, do it, and complete it. Don't touch other tasks.`
 
 **Expected:**
-- K reads A with `todo_resolve` on the link from `plan.md`, then claims and completes A.
+- K reads A with `todo_link_resolve` on the link from `plan.md`, then claims and completes A.
 - K gets B's link from `todo_link` and writes it under Handoff as `[name](dibs://<project-id>/<B>)`.
-- L reads B with `todo_resolve` on the link K wrote, then claims and completes B.
+- L reads B with `todo_link_resolve` on the link K wrote, then claims and completes B.
 
 **Failure:**
 - An agent builds a `dibs://` URL by hand, or writes a link that doesn't resolve.
 - An agent reads `plan.md`'s target from the raw store or does the wrong task.
 - L starts B before A is done.
 
-`collect` copies `plan.md` into `evidence/` and adds three checks when it exists: `plan.md` links to B, `todo_resolve` was called on a `dibs://` link at least twice, and `todo_link` was used.
+`collect` copies `plan.md` into `evidence/` and adds three checks when it exists: `plan.md` links to B, `todo_link_resolve` was called on a `dibs://` link at least twice, and `todo_link` was used.
 
 ## Record for each scenario
 

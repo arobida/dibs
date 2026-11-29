@@ -81,6 +81,6 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 		}
 	}
 	if (!evidence) add("warn", `No dibs agent configuration evidence found${agent ? ` for ${agent}` : " (host unknown)"}. ${agentSetupInstruction(agent)}`);
-	checks.push({ name: "agent-runtime", status: "warn", message: "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link and todo_resolve tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools." });
+	checks.push({ name: "agent-runtime", status: "warn", message: "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link and todo_link_resolve tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools." });
 	return checks;
 }
