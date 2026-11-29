@@ -83,3 +83,38 @@ test("falls back to an existing .pi-do folder when .dibs is missing", async () =
   mkdirSync(join(cwd, ".dibs")); expect(localDir(cwd)).toBe(join(cwd, ".dibs"));
  } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
+
+test("resolveLink accepts link's Markdown output and doctor flags stale links", async () => {
+ const { execFileSync } = await import("node:child_process");
+ const { writeFileSync } = await import("node:fs");
+ const previous = process.env.DIBS_HOME;
+ const home = mkdtempSync(join(tmpdir(), "dibs-home-"));
+ const cwd = mkdtempSync(join(tmpdir(), "dibs-cwd-"));
+ process.env.DIBS_HOME = home;
+ const ctx = { cwd, hasUI: false, trusted: () => true, ui: { notify() {} }, sessionId: () => "s" } as any;
+ try {
+  const { link, resolveLink, settings, storeFile } = await import("../src/core/store.ts");
+  const { doctor } = await import("../src/core/doctor.ts");
+  const { runFile } = await import("../src/core/tasks.ts");
+  const file = storeFile(ctx, settings(ctx));
+  const id = /Created task (\S+)/.exec(await runFile(file, ["create", "Linked"]))![1];
+  const md = link(ctx, id);
+  expect(resolveLink(md)).toContain("Linked");
+  expect(() => resolveLink(`x ${md}`)).toThrow("Invalid dibs URL");
+  execFileSync("git", ["init", "-q"], { cwd });
+  writeFileSync(join(cwd, "a.ts"), `// @ref ${md.match(/\((.+)\)/)![1]} - reason\n// dibs://nope/x\n`);
+  execFileSync("git", ["add", "a.ts"], { cwd });
+  let c = doctor(ctx, false, undefined).checks.find((c) => c.name === "links")!;
+  expect(c.status).toBe("warn");
+  expect(c.message).toContain("a.ts:2:dibs://nope/x: Unknown project");
+  expect(c.message).not.toContain("a.ts:1");
+  await runFile(file, ["complete", id]);
+  c = doctor(ctx, false, undefined).checks.find((c) => c.name === "links")!;
+  expect(c.message).toContain("a.ts:1:");
+  expect(c.message).toContain("task completed");
+ } finally {
+  previous === undefined ? delete process.env.DIBS_HOME : (process.env.DIBS_HOME = previous);
+  rmSync(home, { recursive: true, force: true });
+  rmSync(cwd, { recursive: true, force: true });
+ }
+});

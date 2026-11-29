@@ -1,9 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Ctx } from "./ctx.ts";
 import { readThingsToken } from "./adapters/things/index.ts";
 import { agentName } from "./identity.ts";
-import { dibsHome, localDir, projectRoot, readConfig, settings } from "./store.ts";
+import { dibsHome, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
 import { home } from "./util.ts";
 import { toTask } from "./todo.ts";
 import { agentChecks, detectAgent, type AgentHost } from "./agent-verification.ts";
@@ -68,6 +69,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		const paths = [...(failedPath ? [failedPath] : []), join(localDir(projectRoot(ctx.cwd)), "config.json"), join(dibsHome(), "config.json"), join(dibsHome(), "projects", "projects.jsonl")];
 		add("config", "error", `Configuration or scope invalid or unreadable; check ${paths.join(", ")} and DIBS_SCOPE. For uninitialized storage run dibs init.`);
 	}
+	if (ctx.trusted()) linkChecks(projectRoot(ctx.cwd), add);
 	report.ok = !checks.some((c) => c.status === "error");
 	return report;
 }
@@ -77,3 +79,18 @@ export const doctorText = (report: DoctorReport): string => [
 	`Identity: creator ${report.identity.creator}; owner ${report.identity.owner} (${report.identity.source})`,
 	...report.checks.map((c) => `${c.status}: ${c.name}: ${c.message}`),
 ].join("\n");
+
+// Like LLP's ref-check: every dibs:// link in tracked files should still resolve to an open task.
+function linkChecks(root: string, add: (name: string, status: DoctorCheck["status"], message: string) => void): void {
+	let out: string;
+	try { out = execFileSync("git", ["grep", "-nIoE", "dibs://[A-Za-z0-9_-]+/[A-Za-z0-9_-]+"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
+	catch (e: any) { return add("links", "pass", e.status === 1 ? "No dibs:// links in tracked files." : "Not a git repository; dibs:// links not checked."); }
+	const bad: string[] = [];
+	const lines = out.trim().split("\n");
+	for (const line of lines) {
+		const url = line.slice(line.indexOf("dibs://"));
+		try { if (/\nState: completed\n/.test(resolveLink(url))) bad.push(`${line}: task completed`); }
+		catch (e: any) { bad.push(`${line}: ${e.message}`); }
+	}
+	add("links", bad.length ? "warn" : "pass", bad.length ? `Stale dibs:// links:\n  ${bad.join("\n  ")}` : `${lines.length} dibs:// link(s) resolve to open tasks.`);
+}

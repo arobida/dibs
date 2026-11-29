@@ -199,7 +199,8 @@ export function link(ctx: Ctx, id: string): string {
 
 // Looks the project up in the registry and reads its store; never a stale copy at an old path.
 export function resolveLink(url: string): string {
-	const m = url.match(/^dibs:\/\/([\w-]+)\/([\w-]+)$/);
+	// Accepts a bare URL or todo_link's own `[name](dibs://...)` output.
+	const m = url.trim().match(/^(?:\[[^\]]*\]\()?dibs:\/\/([\w-]+)\/([\w-]+)\)?$/);
 	if (!m) throw new Error(`Invalid dibs URL: ${url}`);
 	const p = readJsonl(registryFile(), toProject).find((r) => r.id === m[1]);
 	if (!p) throw new Error(`Unknown project: ${m[1]}`);
