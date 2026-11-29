@@ -23,11 +23,10 @@ local agents = {
     live = true,
   },
   claude = {
-    -- Claude Code loads plugin modules only in a trusted folder, and trusting one writes to
-    -- ~/.claude.json, so the test never answers that prompt. It reuses one folder you trust once:
-    --   mkdir -p ~/.cache/dibs-ui/claude && cd ~/.cache/dibs-ui/claude && claude   (accept, then /exit)
-    dir = os.getenv("HOME") .. "/.cache/dibs-ui/claude",
-    fail = { ["Yes, I trust this folder"] = "untrusted folder: trust ~/.cache/dibs-ui/claude once (see test/e2e/panel.lua)" },
+    -- Claude Code loads plugin modules only in a trusted folder: claude-trust.sh adds the temp folder
+    -- to ~/.claude.json for the run and removes it afterwards.
+    trust = true,
+    fail = { ["Yes, I trust this folder"] = "trust prompt shown: claude-trust.sh did not take effect" },
     setup = function(dir)
       sh({ "cp", "-R", root .. "/dist/claude-code", dir .. "/plugin" })
       -- The published .mcp.json runs npx; the test runs this checkout's CLI through the shim, so shim.log proves it.
@@ -52,7 +51,8 @@ local agents = {
     -- --standalone: the shared background service would use the user's config instead.
     cmd = 'XDG_CONFIG_HOME="$DIR/xdg" exec opencode --standalone',
     -- The panel lives in the session view's composer; a "!" shell command opens a session without the model.
-    open = { ready = "Ask anything", line = "!echo dibs-ui" },
+    -- opencode shows a "What's new" popup on each fresh config dir after an upgrade; Esc closes it.
+    open = { ready = "Ask anything", line = "!echo dibs-ui", dismiss = { ["What's new"] = "\27" } },
     project = "/tasks-view", -- cycles current -> project
     live = true, -- the panel imports the dibs core from this checkout through the workspace link
   },
@@ -69,11 +69,15 @@ local function type_line(block_id, text)
   rex.block.call(TERM, "write", { session_id = SID, block_id = block_id, data = "\r" })
 end
 
--- Poll the screen until every plain-text needle shows; a "fail" pattern aborts at once.
-local function expect(block_id, needles, timeout, fail)
+-- Poll the screen until every plain-text needle shows; a "fail" pattern aborts at once,
+-- a "dismiss" pattern gets its keys written (e.g. Esc to close a startup popup).
+local function expect(block_id, needles, timeout, fail, dismiss)
   local deadline, s = os.time() + timeout, ""
   repeat
     s = screen(block_id)
+    for p, keys in pairs(dismiss or {}) do
+      if s:find(p, 1, true) then rex.block.call(TERM, "write", { session_id = SID, block_id = block_id, data = keys }) end
+    end
     for p, why in pairs(fail or {}) do
       if s:find(p, 1, true) then error({ error = why, screen = s }, 0) end
     end
@@ -101,6 +105,7 @@ local function run_body(name, a, sid)
   sh({ dir .. "/bin/dibs", "create", "seed task alpha" }, { cwd = dir, env = env })
   os.remove(dir .. "/shim.log")
   if a.setup then a.setup(dir) end
+  if a.trust then sh({ "zsh", root .. "/packages/dibs/test/e2e/claude-trust.sh", "add", dir }) end
 
   -- rex do runs from the user's terminal, so its PATH is the interactive one.
   local w, err = rex.session.new_window {
@@ -121,7 +126,7 @@ local function run_body(name, a, sid)
   local step = "start"
   local ok, e = pcall(function()
     if a.open then
-      expect(b, { a.open.ready }, 60)
+      expect(b, { a.open.ready }, 60, nil, a.open.dismiss)
       type_line(b, a.open.line)
     end
     expect(b, { "Current tasks", "No tasks worked on in this session yet" }, 60, a.fail)
@@ -142,6 +147,7 @@ local function run_body(name, a, sid)
     end
   end)
   rex.call("session.close_window", { session_id = sid, window_id = w.window_id })
+  if a.trust then rex.exec({ "zsh", root .. "/packages/dibs/test/e2e/claude-trust.sh", "remove", dir }) end
   sh({ "rm", "-rf", dir })
   if ok then return { agent = name, ok = true } end
   if type(e) ~= "table" then e = { error = tostring(e) } end

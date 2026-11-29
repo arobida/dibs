@@ -11,6 +11,8 @@ case $cmd in
 setup)
   [[ -e $ROOT ]] && { echo "exists: $ROOT" >&2; exit 1; }
   mkdir -p $ROOT/{home,bin,evidence,work,agents}
+  # Claude Code loads plugins only in a trusted folder; teardown revokes this.
+  zsh ${0:A:h}/claude-trust.sh add $ROOT
   if [[ ${DIBS_VERSION:?set DIBS_VERSION (or local)} == local ]]; then
     # Build and pack this checkout; packing rewrites workspace:* so Pi gets the local core, not the registry one.
     repo=${0:A:h:h:h:h:h}; (cd $repo && nub run build >/dev/null)
@@ -20,6 +22,9 @@ setup)
     (cd $ROOT && npm i --silent --prefix pkg @dibs.ai/dibs@$DIBS_VERSION @dibs.ai/pi@$DIBS_VERSION)
   fi
   ln -s $ROOT/pkg/node_modules/.bin/dibs $ROOT/bin/dibs
+  # Claude Code plugin from this checkout, with its MCP server pinned to the CLI under test.
+  repo=${0:A:h:h:h:h:h}; (cd $repo && nub run build:agent claude-code >/dev/null) && cp -R $repo/dist/claude-code $ROOT/claude-plugin
+  printf '{"mcpServers":{"dibs":{"command":"%s/bin/dibs","args":["mcp"]}}}\n' $ROOT > $ROOT/claude-plugin/.mcp.json
   printf 'export DIBS_TRUST=1 DIBS_HOME=%s\nexport PATH=%s/bin:$PATH\n' $ROOT/home $ROOT > $ROOT/env.sh
   mk() { DIBS_SESSION=orchestrator pdibs create "$@" | sed -E 's/^Created task ([^ ]+).*/\1/'; }
   a=$(mk "$N: create $N-a.txt containing the line 'A done'")
@@ -29,7 +34,13 @@ agent)
   name=${1:?NAME}; model=${2:?MODEL}
   PI_EXT=${PI_EXT:-$ROOT/pkg/node_modules/@dibs.ai/pi/index.ts} DIBS_SKILL=${DIBS_SKILL:-$ROOT/pkg/node_modules/@dibs.ai/dibs/skills/dibs}
   touch $ROOT/agents/$name.start
-  sid=$(rex new $N-$name --keep-open --json -- zsh -c "cd $W && source $ROOT/env.sh && export DIBS_SESSION=$name && pi --model $model --thinking low --session-dir $ROOT/agents/$name-pi --no-extensions -e $PI_EXT --no-skills --skill $DIBS_SKILL" | jq -r .session_id)
+  if [[ $model == claude/* ]]; then  # Claude Code worker: model "claude/<model>", plugin from setup, transcript found by session id
+    uuid=$(uuidgen | tr A-Z a-z); echo $uuid > $ROOT/agents/$name.claude
+    run="claude --model ${model#claude/} --effort low --session-id $uuid --plugin-dir $ROOT/claude-plugin --setting-sources project,local --permission-mode dontAsk --allowedTools mcp__plugin_dibs_dibs Read Write Edit Bash"  # user settings (hooks) skipped like Pi's --no-extensions; full Bash like Pi; anything else is denied, not prompted
+  else
+    run="pi --model $model --thinking low --session-dir $ROOT/agents/$name-pi --no-extensions -e $PI_EXT --no-skills --skill $DIBS_SKILL"
+  fi
+  sid=$(rex new $N-$name --keep-open --json -- zsh -c "cd $W && source $ROOT/env.sh && export DIBS_SESSION=$name && $run" | jq -r .session_id)
   blk=$(rex session inspect $sid --json | jq -r '.windows[0].focused_block_id')
   echo "$sid $blk" > $ROOT/agents/$name; cat $ROOT/agents/$name ;;
 say)
@@ -50,6 +61,14 @@ collect)
   logs=()
   for m in $ROOT/agents/*.start; do
     name=${m:t:r}
+    if [[ -f $ROOT/agents/$name.claude ]]; then
+      f=$(find ~/.claude/projects -name "$(<$ROOT/agents/$name.claude).jsonl" 2>/dev/null | head -1)
+      [[ -z $f ]] && { echo "no claude log for $name"; continue; }
+      # Same line shape as Pi's; the plugin's mcp__plugin_..__ prefix is dropped so checks match tool names.
+      jq -r 'select(.type=="assistant" or .type=="user") | .timestamp as $t | .message as $m | (if ($m.content|type)=="string" then [{type:"text",text:$m.content}] else ($m.content // []) end)[] |
+        "\($t) " + (if .type=="tool_use" then "assistant tool \(.name|sub("^mcp__.*__";"")) \(.input|tostring)" elif .type=="tool_result" then "toolResult \(.content|tostring)" else "\($m.role) \(.text // "")" end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
+      continue
+    fi
     f=$(ls -t $ROOT/agents/$name-pi/**/*.jsonl 2>/dev/null | head -1 || true)
     [[ -z $f ]] && { echo "no pi log for $name"; continue; }
     logs+=$f
@@ -74,9 +93,10 @@ collect)
   # Dated report with the evidence inline; verdict and notes are added by hand.
   rep=${0:A:h}/results/$(date -u +%Y-%m-%dT%H%M%SZ)-$N.md; mkdir -p ${rep:h}
   { echo "# Scenario $N, $(date -u +%F)"; echo; echo "Package: \`$(jq -r .version $ROOT/pkg/node_modules/@dibs.ai/dibs/package.json)\`. Tasks: A \`$A\`, B \`$B\`."; echo; echo "Verdict: _fill in_"
-    for f in checks.txt prompts.log store.log *-tools.log $N-a.txt plan.md; do [[ -f $E/$f ]] && printf '\n## %s\n\n```text\n%s\n```\n' $f "$(<$E/$f)"; done
+    for f in checks.txt prompts.log store.log $E/*-tools.log(:t) $N-a.txt plan.md; do [[ -f $E/$f ]] && printf '\n## %s\n\n```text\n%s\n```\n' $f "$(<$E/$f)"; done
   } > $rep; echo "report: $rep" ;;
 teardown)
-  for f in $ROOT/agents/*(.); do [[ $f == *.start ]] || rex kill ${$(<$f)%% *}; done ;;
+  for f in $ROOT/agents/*(.); do [[ $f == *.start || $f == *.claude ]] || rex kill ${$(<$f)%% *}; done
+  zsh ${0:A:h}/claude-trust.sh remove $ROOT ;;
 *) echo "unknown cmd $cmd" >&2; exit 1 ;;
 esac
