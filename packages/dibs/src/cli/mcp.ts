@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { toolArgs } from "../core/tools.ts";
+import { listNote, toolArgs } from "../core/tools.ts";
 import { link, resolveLink, settings, storeFile, version } from "../core/store.ts";
 import { agentName, ghUser } from "../core/identity.ts";
 import { runFile } from "../core/tasks.ts";
@@ -27,7 +27,7 @@ async function act(action: string, p: Record<string, any>): Promise<string> {
 	if (action === "list") await sync();
 	const out = await runFile(storeFile(ctx, settings(ctx)), args);
 	if (action !== "list") await sync();
-	return out;
+	return action === "list" ? listNote(out, p) : out;
 }
 
 const Id = z.string().describe("Task id, or any unique prefix (e.g. a1b2c3 for proj-a1b2c3)");
@@ -36,8 +36,8 @@ const tool = (name: string, description: string, inputSchema: z.ZodRawShape) => 
 	try { return { content: [{ type: "text" as const, text: await act(name.slice(5), { ...params }) }] }; }
 	catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 });
-tool("todo_list", "List tasks as a JSON array. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", {
-	query: z.string().optional().describe("Case-insensitive text to match in task id, name or description"),
+tool("todo_list", "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", {
+	query: z.union([z.string(), z.array(z.string())]).optional().describe("Case-insensitive text to match in task id, name or description; an array matches tasks matching any item. Plain text: no OR/AND syntax"),
 	ready: z.boolean().optional().describe("Only tasks ready to work on"),
 	human: z.string().optional().describe("Only tasks for this GitHub user; \"me\" for the current user"),
 });

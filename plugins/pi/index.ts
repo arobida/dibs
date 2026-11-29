@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
 import { link, migrate, resolveLink, setScope, settings, storeFile } from "@dibs.ai/dibs/core/store.ts";
-import { toolArgs } from "@dibs.ai/dibs/core/tools.ts";
+import { listNote, toolArgs } from "@dibs.ai/dibs/core/tools.ts";
 import { runFile } from "@dibs.ai/dibs/core/tasks.ts";
 import { ghUser } from "@dibs.ai/dibs/core/identity.ts";
 import { syncAll as syncAllCore } from "@dibs.ai/dibs/core/adapters/sync-all.ts";
@@ -91,7 +91,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 		}
 		// The change is already saved; a failed reload must not make the agent retry it.
 		try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); }
-		return output;
+		return action === "list" ? listNote(output, p) : output;
 	}
 	const Id = Type.String({ description: "Task id, or any unique prefix (e.g. a1b2c3 for proj-a1b2c3)" });
 	const Blockers = Type.Array(Type.String(), { description: "Ids (or unique prefixes) of tasks that must complete first" });
@@ -106,8 +106,8 @@ export default function taskPanel(pi: ExtensionAPI) {
 		},
 		async execute(_id, params, signal, _onUpdate, ctx) { return { content: [{ type: "text", text: await act(action, { ...(params as object) }, signal, ctx) }], details: {} }; },
 	});
-	tool("todo_list", "List tasks as a JSON array. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", Type.Object({
-		query: Type.Optional(Type.String({ description: "Case-insensitive text to match in task id, name or description" })),
+	tool("todo_list", "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", Type.Object({
+		query: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())], { description: "Case-insensitive text to match in task id, name or description; an array matches tasks matching any item. Plain text: no OR/AND syntax" })),
 		ready: Type.Optional(Type.Boolean({ description: "Only tasks ready to work on" })),
 		human: Type.Optional(Type.String({ description: "Only tasks for this GitHub user; \"me\" for the current user" })),
 	}));

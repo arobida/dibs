@@ -6,7 +6,8 @@ import { join } from "node:path";
 vi.mock("@earendil-works/pi-tui", () => ({ truncateToWidth: (t: string) => t, Text: class { setText() {} render() { return []; } } }));
 vi.mock("@earendil-works/pi-coding-agent", () => ({ getAgentDir: () => `${process.env.HOME}/.pi/agent` }));
 process.env.DIBS_HOME = mkdtempSync(join(tmpdir(), "dibs-home-"));
-const { toolArgs } = await import("../src/core/tools.ts");
+const { listNote, toolArgs } = await import("../src/core/tools.ts");
+const { runFile } = await import("../src/core/tasks.ts");
 const { default: extension } = await import("../../../plugins/pi/index.ts");
 
 const o = { creator: "me-agent", claim: "c1", user: async () => "octo" };
@@ -45,4 +46,21 @@ test("Pi tracks the full id when started by a short prefix", async () => {
 		if (prev === undefined) delete process.env.DIBS_FILE; else process.env.DIBS_FILE = prev;
 		rmSync(dir, { recursive: true, force: true });
 	}
+});
+test("array query becomes repeated --query flags and matches any item", async () => {
+	expect(await toolArgs("list", { query: ["a1", " ", "b2"] }, o)).toEqual(["list", "--query", "a1", "--query", "b2"]);
+	const dir = mkdtempSync(join(tmpdir(), "dibs-q-")), file = join(dir, "t.todos.jsonl");
+	try {
+		const { writeFileSync } = await import("node:fs");
+		writeFileSync(file, ["p-a1", "p-b2", "p-c3"].map((id) => JSON.stringify({ id, name: id, completed: false, started_at: null })).join("\n") + "\n");
+		expect(JSON.parse(await runFile(file, ["list", "--query", "a1", "--query", "B2"])).map((t: any) => t.id)).toEqual(["p-a1", "p-b2"]);
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test("an empty list result explains the query instead of returning []", () => {
+	expect(listNote('[{"id":"x"}]', { query: "x" })).toBe('[{"id":"x"}]');
+	const note = listNote("[]", { query: "p-a1 OR p-b2" });
+	expect(note).toContain('No tasks match query "p-a1 OR p-b2"');
+	expect(note).toContain("OR are matched literally");
+	expect(listNote("[]", { query: ["a", "b"], ready: true })).toContain('query "a" or "b", ready');
+	expect(listNote("[]", {})).toBe("No tasks in this store yet.");
 });

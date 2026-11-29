@@ -112,7 +112,8 @@ test("config.json layers: global < project < env, scope picks storage", async ()
   extension({ registerTool: (t: any) => tool = shimTool(t), registerCommand: (_n: string, c: any) => command = c, registerShortcut() {}, on() {}, appendEntry() {}, exec: async () => { dexCalls++; return { code: 0, stdout: "[]", stderr: "" }; } } as any);
   const notes: string[] = [];
   const ctx = { cwd, hasUI: false, isProjectTrusted: () => trusted, ui: { notify: (m: string) => notes.push(m) }, sessionManager: { getSessionId: () => "session" } };
-  const list = async () => JSON.parse((await tool.execute("call", { action: "list" }, undefined, undefined, ctx)).content[0].text);
+  // An empty list comes back as a "No tasks ..." sentence, not [].
+  const list = async () => { const t = (await tool.execute("call", { action: "list" }, undefined, undefined, ctx)).content[0].text; return t.startsWith("No tasks") ? [] : JSON.parse(t); };
   // Trusted project without .agents: .dibs with config, list index and Hello World.
   expect((await list()).map((t: any) => t.name)).toEqual(["Hello World"]);
   expect(existsSync(join(cwd, ".dibs", "config.json"))).toBe(true);
@@ -398,7 +399,7 @@ test("session_shutdown releases claims; the creator may force over a live claim;
   expect(await run(a, { action: "edit", id, description: "d" })).toBe(`No change to task ${id} "shared"; values already set; description: "d"`);
   expect(await run(a, { action: "edit", id, human: "octo" })).toContain("changed human");
   expect(JSON.parse(await run(a, { action: "list", human: "octo" })).map((t: any) => t.id)).toEqual([id]);
-  expect(JSON.parse(await run(a, { action: "list", human: "nobody" }))).toEqual([]);
+  expect(await run(a, { action: "list", human: "nobody" })).toContain('No tasks match human "nobody"');
   expect(await run(a, { action: "complete", id, result: "ok" })).toBe(`Completed task ${id} "shared"; result: ok`);
  } finally {
   for (const [k, v] of [["DIBS_HOME", env.home], ["DIBS_FILE", env.file], ["DIBS_SCOPE", env.scope]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
