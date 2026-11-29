@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MCP and Pi tool `todo_link_add`: writes a task's `dibs://` link into a Markdown file as a list item, at the end of a named heading's section or of the file. Agents no longer type `dibs://` URLs themselves, and the skill says not to.
+
 - Renamed the MCP and Pi tool `todo_resolve` to `todo_link_resolve`. Agents read "resolve" as "mark done". The dibs skill now says to resolve a `dibs://` link before acting on it, and never to take the id out of the URL by hand.
 
 - Claude Code task panel reads tasks through the plugin's MCP server, not a login shell and the dibs CLI. The shell made Claude Code exit at startup for zsh users whose startup files take about a second.

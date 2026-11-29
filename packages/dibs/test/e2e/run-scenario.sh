@@ -92,7 +92,7 @@ collect)
     cp $W/plan.md $E/
     ok 'grep -qE "\]\(dibs://[^/]+/$B\)" $W/plan.md' "plan.md has a Markdown dibs:// link to B"
     ok '[[ $(grep -cE "tool todo_link_resolve .*dibs://" $E/*-tools.log /dev/null | awk -F: "{s+=\$NF} END {print s}") -ge 2 ]]' "todo_link_resolve called on a dibs:// link at least twice"
-    ok 'grep -qE "tool todo_link " $E/*-tools.log /dev/null' "todo_link used to write the link"
+    ok 'grep -qE "tool todo_link_add " $E/*-tools.log /dev/null' "todo_link_add used to write the link"
   fi
   } | tee $E/checks.txt
   # Dated report with the evidence inline; verdict and notes are added by hand.

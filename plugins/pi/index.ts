@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, watch, type FSWatcher, readFileSync, writeFileSy
 import { dirname, resolve } from "node:path";
 import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
-import { link, migrate, resolveLink, setScope, settings, storeFile } from "@dibs.ai/dibs/core/store.ts";
+import { addLink, link, migrate, resolveLink, setScope, settings, storeFile } from "@dibs.ai/dibs/core/store.ts";
 import { listNote, toolArgs } from "@dibs.ai/dibs/core/tools.ts";
 import { runFile } from "@dibs.ai/dibs/core/tasks.ts";
 import { ghUser } from "@dibs.ai/dibs/core/identity.ts";
@@ -80,6 +80,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	// One shared runner behind six small tools, so each schema marks exactly the fields its action needs.
 	async function act(action: string, p: Record<string, any>, signal: AbortSignal | undefined, ctx: ExtensionContext) {
 		if (action === "link") return link(toCtx(pi, ctx), p.id);
+		if (action === "link_add") return addLink(toCtx(pi, ctx), p.id, p.file, p.heading);
 		if (action === "resolve") return resolveLink(p.url);
 		const args = await toolArgs(action, p, { creator: "pi", claim: claim(ctx), user: () => ghUser(toCtx(pi, ctx)) });
 		const output = await run(ctx, args, signal);
@@ -133,6 +134,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	}));
 	tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", Type.Object({ id: Id }));
 	tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", Type.Object({ url: Type.String({ description: "A dibs://<project-id>/<task-id> link" }) }), "resolve");
+	tool("todo_link_add", "Write a Markdown dibs:// link to a task into a Markdown file as a list item. Use this instead of typing a dibs:// URL yourself.", Type.Object({ id: Id, file: Type.String({ description: "Markdown file path, relative to the project folder; created if missing" }), heading: Type.Optional(Type.String({ description: "Add the link at the end of this heading's section (e.g. \"Handoff\"); default: end of file" })) }));
 
 	pi.registerCommand("todos", {
 		description: "Show tasks or move todo.txt: /todos [current|project|completed|export <path>|import <path>|migrate .dibs|.agents/dibs|scope project|global|connect things <token>] [--global]", 

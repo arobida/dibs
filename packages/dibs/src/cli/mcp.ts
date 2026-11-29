@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { listNote, toolArgs } from "../core/tools.ts";
-import { link, resolveLink, settings, storeFile, version } from "../core/store.ts";
+import { addLink, link, resolveLink, settings, storeFile, version } from "../core/store.ts";
 import { agentName, ghUser } from "../core/identity.ts";
 import { runFile } from "../core/tasks.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
@@ -22,6 +22,7 @@ async function sync() {
 
 async function act(action: string, p: Record<string, any>): Promise<string> {
 	if (action === "link") return link(ctx, p.id);
+	if (action === "link_add") return addLink(ctx, p.id, p.file, p.heading);
 	if (action === "resolve") return resolveLink(p.url);
 	const args = await toolArgs(action, p, { creator: agentName(), claim: claim(), user: () => ghUser(ctx) });
 	if (action === "list") await sync();
@@ -62,6 +63,7 @@ tool("todo_status", "Start or complete a task. Starting claims it for this sessi
 });
 tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", { id: Id });
 tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", { url: z.string().describe("A dibs://<project-id>/<task-id> link") }, "resolve");
+tool("todo_link_add", "Write a Markdown dibs:// link to a task into a Markdown file as a list item. Use this instead of typing a dibs:// URL yourself.", { id: Id, file: z.string().describe("Markdown file path, relative to the project folder; created if missing"), heading: z.string().optional().describe("Add the link at the end of this heading's section (e.g. \"Handoff\"); default: end of file") });
 server.registerTool("todo_panel", {
 	description: "Task panel rows for agent UIs (JSON). Not for answering the user: use todo_list.",
 	inputSchema: {

@@ -197,6 +197,27 @@ export function link(ctx: Ctx, id: string): string {
 	return `[${t.name}](dibs://${s.id}/${t.id})`;
 }
 
+// Writes a task's link into a Markdown file as a list item, so agents never type dibs:// URLs themselves.
+// With a heading, the item goes at the end of that section (before the next heading of the same or higher level).
+export function addLink(ctx: Ctx, id: string, file: string, heading?: string): string {
+	const item = `- ${link(ctx, id)}`, path = resolve(ctx.cwd, file);
+	const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+	const lines = text.trim() ? text.replace(/\s+$/, "").split("\n") : [];
+	const level = (l: string) => l.match(/^(#{1,6})\s/)?.[1].length ?? 0;
+	if (!heading) lines.push(item);
+	else {
+		const want = heading.replace(/^#+\s*/, "").trim();
+		const at = lines.findIndex((l) => level(l) && l.replace(/^#+\s*/, "").trim() === want);
+		if (at < 0) throw new Error(`No heading "${want}" in ${file}`);
+		let end = lines.findIndex((l, i) => i > at && level(l) && level(l) <= level(lines[at]));
+		if (end < 0) end = lines.length;
+		while (end > at + 1 && !lines[end - 1].trim()) end--;
+		lines.splice(end, 0, item);
+	}
+	writeFileSync(path, lines.join("\n") + "\n");
+	return `Added ${item} to ${file}`;
+}
+
 // Looks the project up in the registry and reads its store; never a stale copy at an old path.
 export function resolveLink(url: string): string {
 	// Accepts a bare URL or todo_link's own `[name](dibs://...)` output.
