@@ -2,6 +2,18 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+// Prompt on the terminal; resolves undefined on Ctrl-C or closed input.
+export async function ask(question: string): Promise<string | undefined> {
+	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	try {
+		return await new Promise<string | undefined>((resolve) => {
+			rl.once("close", () => resolve(undefined)); rl.once("SIGINT", () => resolve(undefined));
+			rl.question(question, resolve);
+		});
+	} finally { rl.close(); }
+}
 
 export const home = (path: string) => path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
 
@@ -10,39 +22,62 @@ export function isAlive(pid: number): boolean {
 	catch (error: any) { return error.code !== "ESRCH"; }
 }
 
+// One acquire attempt: true = got it, false = retry now (stale lock cleared), number|undefined = held (by that pid), wait.
+function tryAcquire(lock: string, mine: string): boolean | { pid?: number } {
+	try { writeFileSync(lock, mine, { flag: "wx" }); return true; }
+	catch (error: any) {
+		if (error.code !== "EEXIST") throw error;
+		let seen: string, pid: number | undefined;
+		try {
+			seen = readFileSync(lock, "utf8");
+			pid = /^(\d+):./.test(seen) ? Number(seen.split(":")[0]) : undefined;
+			// an empty or malformed lock may be mid-write: stale only once it is 5s old.
+			if (pid === undefined ? Date.now() - statSync(lock).mtimeMs > 5_000 : !isAlive(pid)) {
+				// shortcut: a takeover holder dying between its read and unlink, plus a stale takeover, is not covered; use OS file locks if that shows up.
+				const takeover = `${lock}.takeover`;
+				try {
+					writeFileSync(takeover, mine, { flag: "wx" });
+					try { if (readFileSync(lock, "utf8") === seen) unlinkSync(lock); } catch {}
+					finally { try { unlinkSync(takeover); } catch {} }
+					return false;
+				} catch (e: any) {
+					if (e.code !== "EEXIST") throw e;
+					if (Date.now() - statSync(takeover).mtimeMs > 5_000) { try { unlinkSync(takeover); } catch {} return false; }
+				}
+			}
+		} catch {}
+		return { pid };
+	}
+}
+const locked = (lock: string, pid?: number) => Object.assign(new Error(`Task file is locked: ${lock} (held by pid ${pid ?? "unknown"}). If that pid is not a dibs process, delete the file.`), { code: "ELOCKED", lock });
+const release = (lock: string, mine: string) => { try { if (readFileSync(lock, "utf8") === mine) unlinkSync(lock); } catch {} };
+
 // A lock holds "<pid>:<token>"; it is stale when that pid is dead. tries * 25ms is the wait limit (~11s).
 export async function withLock<T>(file: string, fn: () => T | Promise<T>, tries = 440): Promise<T> {
-	const lock = `${file}.lock`;
-	const mine = `${process.pid}:${randomUUID()}`;
+	const lock = `${file}.lock`, mine = `${process.pid}:${randomUUID()}`;
 	for (let i = 0; ; i++) {
-		try { writeFileSync(lock, mine, { flag: "wx" }); break; }
-		catch (error: any) {
-			if (error.code !== "EEXIST") throw error;
-			let seen: string, pid: number | undefined;
-			try {
-				seen = readFileSync(lock, "utf8");
-				pid = /^(\d+):./.test(seen) ? Number(seen.split(":")[0]) : undefined;
-				// an empty or malformed lock may be mid-write: stale only once it is 5s old.
-				if (pid === undefined ? Date.now() - statSync(lock).mtimeMs > 5_000 : !isAlive(pid)) {
-					// shortcut: a takeover holder dying between its read and unlink, plus a stale takeover, is not covered; use OS file locks if that shows up.
-					const takeover = `${lock}.takeover`;
-					try {
-						writeFileSync(takeover, mine, { flag: "wx" });
-						try { if (readFileSync(lock, "utf8") === seen) unlinkSync(lock); } catch {}
-						finally { try { unlinkSync(takeover); } catch {} }
-						continue;
-					} catch (e: any) {
-						if (e.code !== "EEXIST") throw e;
-						if (Date.now() - statSync(takeover).mtimeMs > 5_000) { try { unlinkSync(takeover); } catch {} continue; }
-					}
-				}
-			} catch {}
-			if (i >= tries) throw Object.assign(new Error(`Task file is locked: ${lock} (held by pid ${pid ?? "unknown"}). If that pid is not a dibs process, delete the file.`), { code: "ELOCKED", lock });
-			await new Promise((r) => setTimeout(r, 25));
-		}
+		const got = tryAcquire(lock, mine);
+		if (got === true) break;
+		if (got === false) continue;
+		if (i >= tries) throw locked(lock, got.pid);
+		await new Promise((r) => setTimeout(r, 25));
 	}
 	try { return await fn(); }
-	finally { try { if (readFileSync(lock, "utf8") === mine) unlinkSync(lock); } catch {} }
+	finally { release(lock, mine); }
+}
+
+// Blocking twin of withLock for synchronous callers.
+export function withLockSync<T>(file: string, fn: () => T, tries = 440): T {
+	const lock = `${file}.lock`, mine = `${process.pid}:${randomUUID()}`;
+	for (let i = 0; ; i++) {
+		const got = tryAcquire(lock, mine);
+		if (got === true) break;
+		if (got === false) continue;
+		if (i >= tries) throw locked(lock, got.pid);
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+	}
+	try { return fn(); }
+	finally { release(lock, mine); }
 }
 
 // check validates each record and gives it its type; it throws on a bad record.

@@ -312,6 +312,12 @@ test.skipIf(process.platform !== "darwin")("Things adapter: writes via URL schem
   expect(await a.create({ id: "x", name: "a b&c", description: "d", completed: false, started_at: null })).toBe("T1");
   expect(urls[0]).toContain("things:///json?");
   await a.update("T1", { completed: true });
+  // open succeeds but Things never applies the title: update reports it as unapplied.
+  vi.useFakeTimers();
+  const pending = a.update("T1", { name: "new title" });
+  await vi.runAllTimersAsync();
+  expect(await pending).toEqual(["name"]);
+  vi.useRealTimers();
   expect(await a.list()).toEqual([{ id: "T1", name: "a b&c", description: "d", completed: true, started_at: null }]);
  } finally { if (prev !== undefined) process.env.DIBS_THINGS_TOKEN = prev; }
 });

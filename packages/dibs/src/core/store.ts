@@ -1,9 +1,9 @@
 import type { Ctx } from "./ctx.ts";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { home, readJsonl, withLock } from "./util.ts";
+import { home, readJsonl, withLock, withLockSync } from "./util.ts";
 import { findId, runFile } from "./tasks.ts";
 
 const { name, version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
@@ -99,7 +99,13 @@ export function settings(ctx: Ctx, forceGlobal = false): Settings {
 	// Temp stores use the same layout as project stores, in a per-session folder.
 	const base = temp ? join(tmpdir(), "dibs", createHash("sha256").update(ctx.sessionId()).digest("hex"), ".dibs") : scope === "global" ? globalDir({ name, id }) : local;
 	const config = { ...globalConfig, ...(base !== local ? readConfig(base) : {}), ...(trusted ? readConfig(local) : {}) };
-	return { adapters: config.adapters ?? {}, file: process.env.DIBS_FILE || config.file, scope: temp ? "temp" : scope, root: cwd, base, local, name, id, registered: !!record };
+	let file = process.env.DIBS_FILE || config.file;
+	// A project's own config must not point its store outside the project; DIBS_FILE and the global config may.
+	if (!process.env.DIBS_FILE && trusted && file && file === readConfig(local).file) {
+		const rel = relative(cwd, resolve(ctx.cwd, home(file)));
+		if (rel.startsWith("..") || isAbsolute(rel)) throw new Error(`file in ${join(local, "config.json")} must stay inside the project (${file}); set DIBS_FILE or ~/.dibs/config.json for an outside path`);
+	}
+	return { adapters: config.adapters ?? {}, file, scope: temp ? "temp" : scope, root: cwd, base, local, name, id, registered: !!record };
 }
 
 export const helloWorld = () => JSON.stringify({ id: randomUUID(), name: "Hello World", completed: false, created: new Date().toISOString().slice(0, 10), started_at: null }) + "\n";
@@ -123,17 +129,17 @@ export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 	ensureConfig(dibsHome());
 	if (!existsSync(join(dibsHome(), "projects", "projects.jsonl"))) writeFileSync(join(dibsHome(), "projects", "projects.jsonl"), "");
 	if (s.file) return resolve(ctx.cwd, home(s.file));
-	const todos = join(s.base, "todos"), file = join(todos, `${s.name}.todos.jsonl`);
 	// Temp stores never write into the project or the registry.
-	if (s.scope !== "temp" && !readConfig(s.local).id) { mkdirSync(s.local, { recursive: true }); addId(s.local, s.id); }
-	if (!s.registered && s.scope !== "temp") {
-		appendFileSync(join(dibsHome(), "projects", "projects.jsonl"), JSON.stringify({ id: s.id, name: s.name, path: s.root, scope: s.scope, created: new Date().toISOString() }) + "\n");
-		s.registered = true;
-	} else if (s.scope !== "temp") {
-		// Last opened wins: a moved project re-registers its new path.
+	if (s.scope !== "temp") withLockSync(registryFile(), () => {
+		if (!readConfig(s.local).id) { mkdirSync(s.local, { recursive: true }); addId(s.local, s.id); }
+		// Another process may have written a different id first: adopt it.
+		if (readConfig(s.local).id !== s.id) Object.assign(s, settings(ctx, s.scope === "global"));
 		const projects = readJsonl(registryFile(), toProject), record = projects.find((p) => p.id === s.id);
-		if (record && record.path !== s.root) { record.path = s.root; saveRegistry(projects); }
-	}
+		if (!record) { appendFileSync(registryFile(), JSON.stringify({ id: s.id, name: s.name, path: s.root, scope: s.scope, created: new Date().toISOString() }) + "\n"); }
+		else if (record.path !== s.root) { record.path = s.root; saveRegistry(projects); } // last opened wins: a moved project re-registers
+		s.registered = true;
+	});
+	const todos = join(s.base, "todos"), file = join(todos, `${s.name}.todos.jsonl`);
 	if (existsSync(file)) return file;
 	mkdirSync(todos, { recursive: true });
 	ensureConfig(s.base);
@@ -144,7 +150,7 @@ export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 }
 
 // Moves the project store between .dibs and .agents/dibs (todos, config, list index); never overwrites.
-export function migrate(ctx: Ctx, target: string): string {
+export async function migrate(ctx: Ctx, target: string): Promise<string> {
 	if (!ctx.trusted()) throw new Error("migrate requires a trusted project");
 	const s = settings(ctx);
 	if (s.scope !== "project" || s.file) throw new Error("migrate only moves a project-scope dibs folder; use /todos scope to change scope");
@@ -152,7 +158,12 @@ export function migrate(ctx: Ctx, target: string): string {
 	if (to === s.base) throw new Error(`Already stored in ${to}`);
 	if (existsSync(to)) throw new Error(`${to} already exists`);
 	mkdirSync(dirname(to), { recursive: true });
-	renameSync(s.base, to);
+	mkdirSync(join(s.base, "todos"), { recursive: true });
+	// The lock file moves with the folder: take it, rename, then drop its copy under the new path.
+	await withLock(join(s.base, "todos", `${s.name}.todos.jsonl`), () => {
+		renameSync(s.base, to);
+		rmSync(join(to, "todos", `${s.name}.todos.jsonl.lock`), { force: true });
+	});
 	return `Moved ${s.base} to ${to}`;
 }
 
@@ -175,9 +186,11 @@ export async function setScope(ctx: Ctx, scope: string): Promise<string> {
 	// The lock stops writers between copy and delete; copy then delete because project and home may be on different disks.
 	await withLock(join(from, "todos", `${s.name}.todos.jsonl`), () => {
 		for (const d of dirs) cpSync(join(from, d), join(to, d), { recursive: true, errorOnExist: true, force: false, filter: (src) => !src.endsWith(".lock") });
-		const fresh = readJsonl(registry, toProject); // re-read: the snapshot above predates the copy
-		fresh.find((p) => p.id === s.id)!.scope = scope;
-		saveRegistry(fresh);
+		withLockSync(registryFile(), () => {
+			const fresh = readJsonl(registry, toProject); // re-read: the snapshot above predates the copy
+			fresh.find((p) => p.id === s.id)!.scope = scope;
+			saveRegistry(fresh);
+		});
 		for (const d of dirs) rmSync(join(from, d), { recursive: true, force: true });
 		if (scope === "project") rmSync(from, { recursive: true, force: true });
 	});
@@ -199,8 +212,9 @@ export function link(ctx: Ctx, id: string): string {
 
 // Writes a task's link into a Markdown file as a list item, so agents never type dibs:// URLs themselves.
 // With a heading, the item goes at the end of that section (before the next heading of the same or higher level).
-export function addLink(ctx: Ctx, id: string, file: string, heading?: string): string {
+export async function addLink(ctx: Ctx, id: string, file: string, heading?: string): Promise<string> {
 	const item = `- ${link(ctx, id)}`, path = resolve(ctx.cwd, file);
+	return withLock(path, () => {
 	const text = existsSync(path) ? readFileSync(path, "utf8") : "";
 	const lines = text.trim() ? text.replace(/\s+$/, "").split("\n") : [];
 	const level = (l: string) => l.match(/^(#{1,6})\s/)?.[1].length ?? 0;
@@ -216,6 +230,7 @@ export function addLink(ctx: Ctx, id: string, file: string, heading?: string): s
 	}
 	writeFileSync(path, lines.join("\n") + "\n");
 	return `Added ${item} to ${file}`;
+	});
 }
 
 // Looks the project up in the registry and reads its store; never a stale copy at an old path.

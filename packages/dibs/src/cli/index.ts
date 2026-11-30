@@ -93,7 +93,7 @@ try {
 	else if (cmd === "link") out(link(ctx, need()));
 	else if (cmd === "resolve") out(resolveLink(need()));
 	else if (cmd === "scope") out(await setScope(ctx, need()));
-	else if (cmd === "migrate") out(migrate(ctx, need()));
+	else if (cmd === "migrate") out(await migrate(ctx, need()));
 	else if (cmd === "panel") {
 		const view = (arg ?? "project") as View;
 		if (!views.includes(view)) throw new Error(`panel view must be one of ${views.join(", ")}`);
@@ -104,6 +104,7 @@ try {
 	else if (cmd === "wait") {
 		const secs = v.timeout === undefined ? 600 : Number(v.timeout);
 		if (!(secs >= 0)) throw new Error("--timeout needs a number of seconds");
+		if (secs > 2147483) throw new Error("--timeout must be at most 2147483 seconds");
 		const r = await waitTasks(storeFile(ctx, settings(ctx, v.global)), [need(), ...rest], { timeoutMs: secs * 1000 });
 		if (v.json) out(JSON.stringify(r));
 		else { for (const t of r.done) out(`[x] ${t.id} ${t.name} — ${t.result ?? "Completed"}`); if (r.open.length) out(`still open: ${r.open.join(", ")}`); }

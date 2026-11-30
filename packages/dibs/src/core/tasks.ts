@@ -7,7 +7,7 @@
  * ```
  * @module
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { checkName, clean, parseTodo, todoLine, toTask, type Task } from "./todo.ts";
@@ -58,8 +58,12 @@ export function findId(items: Task[], ref: string, file: string): string {
 /** Runs an action (list, ready, export, import, put, create, start, complete, edit, release) against a dibs JSONL todos file and returns its output. */
 export function runFile(file: string, args: string[]): string | Promise<string> {
 	const [action, value] = args;
-	if (action !== "list" && action !== "export") mkdirSync(dirname(file), { recursive: true });
-	return action === "list" || action === "ready" || action === "export" ? mutate() : withLock(file, mutate);
+	if (action === "list" || action === "ready" || action === "export") return mutate();
+	// No mkdir here: recreating a folder that scope/migrate just moved would strand writes in an abandoned store.
+	return withLock(file, mutate).catch((error: any) => {
+		if (error.code === "ENOENT" && !existsSync(dirname(file))) throw new Error(`${dirname(file)} no longer exists: the store was moved (scope or migrate); retry`);
+		throw error;
+	});
 	function mutate(): string {
 	let items: Task[] = [];
 	try {
@@ -77,13 +81,12 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 		const text = items.flatMap((task) => { try { return [todoLine(task) + "\n"]; } catch { skipped.push(`#${task.id} ${task.name}`); return []; } }).join("");
 		return JSON.stringify({ text, skipped });
 	}
-	if (action === "list") {
-		// Repeated --query flags: a task matches if any of them does.
-		const qs = args.flatMap((a, i) => a === "--query" && args[i + 1] !== undefined ? [args[i + 1].toLowerCase()] : []);
-		const h = args.includes("--human") ? args[args.indexOf("--human") + 1] : undefined;
-		return JSON.stringify(items.filter((t) => (!qs.length || qs.some((q) => `${t.id}\n${t.name}\n${t.description ?? ""}`.toLowerCase().includes(q))) && (h === undefined || t.human === h)));
-	}
-	if (action === "ready") return JSON.stringify(items.filter((t) => (!args.includes("--human") || t.human === args[args.indexOf("--human") + 1]) && !t.completed && !live(t) && (t.blocked_by ?? []).every((b) => items.find((i) => i.id === b)?.completed ?? true)));
+	// Repeated --query flags: a task matches if any of them does.
+	const qs = args.flatMap((a, i) => a === "--query" && args[i + 1] !== undefined ? [args[i + 1].toLowerCase()] : []);
+	const h = args.includes("--human") ? args[args.indexOf("--human") + 1] : undefined;
+	const match = (t: Task) => (!qs.length || qs.some((q) => `${t.id}\n${t.name}\n${t.description ?? ""}`.toLowerCase().includes(q))) && (h === undefined || t.human === h);
+	if (action === "list") return JSON.stringify(items.filter(match));
+	if (action === "ready") return JSON.stringify(items.filter((t) => match(t) && !t.completed && !live(t) && (t.blocked_by ?? []).every((b) => items.find((i) => i.id === b)?.completed ?? true)));
 	const save = () => { const temp = `${file}.${randomUUID()}.tmp`; writeFileSync(temp, items.map((task) => JSON.stringify(clean(task)) + "\n").join(""), { mode: 0o600 }); renameSync(temp, file); };
 	const today = () => new Date().toISOString().slice(0, 10);
 	if (action === "import") {
@@ -100,7 +103,7 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 			ids.add(task.id); items.push(task); added++;
 		}
 		// Only new tasks: an old dangling parent must not block every future import.
-		for (const task of items.slice(items.length - added)) checkParent(items, task.id, task.parent);
+		for (const task of items.slice(items.length - added)) { checkParent(items, task.id, task.parent); checkBlockers(items, task.id, task.blocked_by); }
 		if (added) save();
 		return `Imported ${added} tasks`;
 	}

@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { listNote, toolArgs } from "../core/tools.ts";
+import { descriptions as d, listNote, toolArgs } from "../core/tools.ts";
 import { addLink, link, resolveLink, settings, storeFile, version } from "../core/store.ts";
 import { agentName, ghUser } from "../core/identity.ts";
 import { runFile, waitTasks } from "../core/tasks.ts";
@@ -10,7 +11,8 @@ import { panel } from "../core/panel.ts";
 import type { Ctx } from "../core/ctx.ts";
 
 export async function serveMcp(ctx: Ctx) {
-const claim = () => `${ctx.sessionId()}:${process.pid}`;
+const session = process.env.DIBS_SESSION ?? randomUUID();
+const claim = () => `${session}:${process.pid}`;
 
 // Sync failures go to stderr only; stdout is the protocol.
 async function sync() {
@@ -22,7 +24,7 @@ async function sync() {
 
 async function act(action: string, p: Record<string, any>): Promise<string> {
 	if (action === "link") return link(ctx, p.id);
-	if (action === "link_add") return addLink(ctx, p.id, p.file, p.heading);
+	if (action === "link_add") return await addLink(ctx, p.id, p.file, p.heading);
 	if (action === "resolve") return resolveLink(p.url);
 	const args = await toolArgs(action, p, { creator: agentName(), claim: claim(), user: () => ghUser(ctx) });
 	if (action === "list") await sync();
@@ -31,39 +33,39 @@ async function act(action: string, p: Record<string, any>): Promise<string> {
 	return action === "list" ? listNote(out, p) : out;
 }
 
-const Id = z.string().describe("Task id, or any unique prefix (e.g. a1b2c3 for proj-a1b2c3)");
+const Id = z.string().describe(d.id);
 const server = new McpServer({ name: "dibs", version });
 const tool = (name: string, description: string, inputSchema: z.ZodRawShape, action = name.slice(5)) => server.registerTool(name, { description, inputSchema }, async (params: any) => {
 	try { return { content: [{ type: "text" as const, text: await act(action, { ...params }) }] }; }
 	catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 });
-tool("todo_list", "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", {
-	query: z.union([z.string(), z.array(z.string())]).optional().describe("Case-insensitive text to match in task id, name or description; an array matches tasks matching any item. Plain text: no OR/AND syntax"),
-	ready: z.boolean().optional().describe("Only tasks ready to work on"),
-	human: z.string().optional().describe("Only tasks for this GitHub user; \"me\" for the current user"),
+tool("todo_list", d.list, {
+	query: z.union([z.string(), z.array(z.string())]).optional().describe(d.query),
+	ready: z.boolean().optional().describe(d.ready),
+	human: z.string().optional().describe(d.listHuman),
 });
-tool("todo_create", "Create a task. Returns its id.", {
-	name: z.string().describe("Task name, one line"),
-	description: z.string().describe("Task details; \"\" if none"),
-	parent: z.string().optional().describe("Id of an existing task to nest under"),
-	blocked_by: z.array(z.string()).optional().describe("Ids (or unique prefixes) of tasks that must complete first"),
+tool("todo_create", d.create, {
+	name: z.string().describe(d.name),
+	description: z.string().describe(d.description),
+	parent: z.string().optional().describe(d.parent),
+	blocked_by: z.array(z.string()).optional().describe(d.blockedBy),
 });
-tool("todo_edit", "Change a task. Give only the fields to change; at least one is required.", {
+tool("todo_edit", d.edit, {
 	id: Id,
-	name: z.string().optional().describe("New task name"),
-	description: z.string().optional().describe("New task details"),
-	human: z.string().optional().describe("GitHub user in the loop; \"me\" for the current user; \"\" clears it"),
-	blocked_by: z.array(z.string()).optional().describe("Replaces the blocker list; [] clears it"),
+	name: z.string().optional().describe(d.newName),
+	description: z.string().optional().describe(d.newDescription),
+	human: z.string().optional().describe(d.editHuman),
+	blocked_by: z.array(z.string()).optional().describe(d.editBlockedBy),
 });
-tool("todo_status", "Start or complete a task. Starting claims it for this session.", {
+tool("todo_status", d.status, {
 	id: Id,
 	status: z.enum(["started", "completed"]),
-	result: z.string().optional().describe("Only with completed: what was done (default: Completed)"),
-	force: z.boolean().optional().describe("Only for the session that created the task: override another live session's claim, or start despite open blockers"),
+	result: z.string().optional().describe(d.result),
+	force: z.boolean().optional().describe(d.force),
 });
-tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", { id: Id });
-tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", { url: z.string().describe("A dibs://<project-id>/<task-id> link") }, "resolve");
-tool("todo_link_add", "Write a Markdown dibs:// link to a task into a Markdown file as a list item. Use this instead of typing a dibs:// URL yourself.", { id: Id, file: z.string().describe("Markdown file path, relative to the project folder; created if missing"), heading: z.string().optional().describe("Add the link at the end of this heading's section (e.g. \"Handoff\"); default: end of file") });
+tool("todo_link", d.link, { id: Id });
+tool("todo_link_resolve", d.linkResolve, { url: z.string().describe(d.url) }, "resolve");
+tool("todo_link_add", d.linkAdd, { id: Id, file: z.string().describe(d.file), heading: z.string().optional().describe(d.heading) });
 server.registerTool("todo_panel", {
 	description: "Task panel rows for agent UIs (JSON). Not for answering the user: use todo_list.",
 	inputSchema: {
@@ -77,10 +79,10 @@ server.registerTool("todo_panel", {
 	} catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 });
 server.registerTool("todo_wait", {
-	description: "Block until the given tasks are completed (e.g. your blockers), instead of polling todo_list. Returns completed tasks with their results and any ids still open when it times out; call again to keep waiting.",
+	description: d.wait,
 	inputSchema: {
-		ids: z.array(z.string()).min(1).describe("Task ids (or unique prefixes) to wait for"),
-		timeout_seconds: z.number().int().min(1).max(3600).optional().describe("Give up after this many seconds (default 600)"),
+		ids: z.array(z.string()).min(1).describe(d.ids),
+		timeout_seconds: z.number().int().min(1).max(3600).optional().describe(d.timeout),
 	},
 }, async ({ ids, timeout_seconds }: any, extra: any) => {
 	const token = extra._meta?.progressToken;

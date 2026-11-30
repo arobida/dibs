@@ -37,3 +37,11 @@ test("export then import into a fresh file keeps blocked_by", async () => {
 	const tasks = readFileSync(dst, "utf8").trim().split("\n").map((l) => JSON.parse(l));
 	expect(tasks.find((t) => t.id === "t2").blocked_by).toEqual(["t1"]);
 });
+
+test("import rejects a new task blocked by an unknown id", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "todotxt-blocked-"));
+	const f = join(dir, "d.jsonl");
+	writeFileSync(f, "");
+	const line = todoLine({ ...base, id: "t2", name: "B", blocked_by: ["nope"] });
+	await expect(runFile(f, ["import", line])).rejects.toThrow();
+});

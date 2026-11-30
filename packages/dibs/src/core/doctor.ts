@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Ctx } from "./ctx.ts";
-import { readThingsToken } from "./adapters/things/index.ts";
+import { readThingsToken, validToken } from "./adapters/things/index.ts";
 import { agentName } from "./identity.ts";
 import { dibsHome, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
 import { home } from "./util.ts";
@@ -60,7 +60,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 			add("things-platform", process.platform === "darwin" ? "pass" : "warn", "Things requires macOS and Things 3.");
 			const token = readThingsToken();
 			const path = join(dibsHome(), "adapters", "things.json");
-			add("things-credentials", typeof token === "string" && /^[\w-]+$/.test(token) ? "pass" : "warn", typeof token === "string" && /^[\w-]+$/.test(token) ? "Things credential shape valid (not authenticated)." : `Things credential missing, unreadable or invalid: ${path}. Run dibs init --connect for private credential setup.`);
+			add("things-credentials", validToken(token) ? "pass" : "warn", validToken(token) ? "Things credential shape valid (not authenticated)." : `Things credential missing, unreadable or invalid: ${path}. Run dibs init --connect for private credential setup.`);
 			add("things-connection", "warn", "Things application, Automation permissions and live sync not tested. No commands run; connection unknown. Run dibs init --connect to test read access.");
 		} else add("things", "pass", "Things sync disabled; credentials not inspected.");
 	} catch (error: any) {

@@ -15,4 +15,6 @@ test("plugin files override shared skills; unknown plugin throws", () => {
 	expect(readFileSync(join(r, "dist/x/skills/a.md"), "utf8")).toBe("sa");
 	expect(readFileSync(join(r, "dist/x/skills/b.md"), "utf8")).toBe("xb");
 	expect(() => build("nope", r)).toThrow();
+	expect(() => build("..", r)).toThrow();
+	expect(readFileSync(join(r, "plugins/x/skills/b.md"), "utf8")).toBe("xb");
 });

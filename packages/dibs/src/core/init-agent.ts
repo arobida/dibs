@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { createInterface } from "node:readline";
+import { ask } from "./util.ts";
 import type { Ctx } from "./ctx.ts";
 import { agentChecks, agentSetupInstruction, type AgentHost } from "./agent-verification.ts";
 
@@ -13,13 +13,7 @@ export interface AgentSetupResult {
 
 async function confirmSetup(agent: AgentHost): Promise<string | undefined> {
 	const scope = ["pi", "claude-code", "codex"].includes(agent) ? "USER/global agent configuration (Codex also writes a project skill)" : "project skill and MCP files";
-	const rl = createInterface({ input: process.stdin, output: process.stdout });
-	try {
-		return await new Promise((resolve) => {
-			rl.once("close", () => resolve(undefined)); rl.once("SIGINT", () => resolve(undefined));
-			rl.question(`Set up dibs for ${agent}? Changes ${scope}; downstream security prompts are not bypassed. [y/N] `, resolve);
-		});
-	} finally { rl.close(); }
+	return ask(`Set up dibs for ${agent}? Changes ${scope}; downstream security prompts are not bypassed. [y/N] `);
 }
 
 export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options: {

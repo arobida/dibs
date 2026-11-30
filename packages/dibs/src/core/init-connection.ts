@@ -1,7 +1,7 @@
 import type { Ctx } from "./ctx.ts";
 import type { Settings } from "./store.ts";
-import { readThingsToken, saveThingsToken, thingsAdapter } from "./adapters/things/index.ts";
-import { createInterface } from "node:readline";
+import { readThingsToken, saveThingsToken, thingsAdapter, validToken } from "./adapters/things/index.ts";
+import { ask } from "./util.ts";
 
 const instruction = "Set DIBS_THINGS_TOKEN privately, then rerun dibs init --adapter things or dibs init --connect. Never put the token in chat or a CLI argument.";
 export interface ConnectionResult {
@@ -11,15 +11,7 @@ export interface ConnectionResult {
 	message: string;
 }
 
-async function confirmConnection(): Promise<string | undefined> {
-	const rl = createInterface({ input: process.stdin, output: process.stdout });
-	try {
-		return await new Promise((resolve) => {
-			rl.once("close", () => resolve(undefined)); rl.once("SIGINT", () => resolve(undefined));
-			rl.question("Connect/test Things read access now? [y/N] ", resolve);
-		});
-	} finally { rl.close(); }
-}
+const confirmConnection = () => ask("Connect/test Things read access now? [y/N] ");
 
 // Raw input suppresses terminal echo, including pasted secrets.
 export async function promptThingsToken(): Promise<string | undefined> {
@@ -61,13 +53,13 @@ export async function initConnection(ctx: Ctx, s: Settings, options: {
 			if (answer !== "y" && answer !== "yes") return pending(`Connection pending. Run dibs init --connect when ready. No connection attempted.`);
 		}
 		let token = readThingsToken();
-		if (process.env.DIBS_THINGS_TOKEN && !/^[\w-]+$/.test(process.env.DIBS_THINGS_TOKEN)) return pending("Unset or fix DIBS_THINGS_TOKEN privately before entering a saved token; existing credentials unchanged.", "invalid");
-		if (typeof token !== "string" || !/^[\w-]+$/.test(token)) {
+		if (process.env.DIBS_THINGS_TOKEN && !validToken(process.env.DIBS_THINGS_TOKEN)) return pending("Unset or fix DIBS_THINGS_TOKEN privately before entering a saved token; existing credentials unchanged.", "invalid");
+		if (!validToken(token)) {
 			const credential = token === undefined ? "missing" : "invalid";
 			if (!options.interactive) return pending(instruction, credential);
 			token = await (options.promptToken ?? promptThingsToken)();
 			if (token === undefined) return pending("Connection pending; token entry cancelled. Existing credentials unchanged. Run dibs init --connect when ready.", credential);
-			if (typeof token !== "string" || !/^[\w-]+$/.test(token)) return pending(`Invalid credential shape; existing credentials unchanged. ${instruction}`, "invalid");
+			if (!validToken(token)) return pending(`Invalid credential shape; existing credentials unchanged. ${instruction}`, "invalid");
 			saveThingsToken(token);
 		}
 		try { await thingsAdapter(ctx, s.name).list(); }

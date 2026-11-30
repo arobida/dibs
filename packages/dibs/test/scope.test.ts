@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { sync } from "../src/core/adapters/sync.ts";
 import { runFile } from "../src/core/tasks.ts";
@@ -36,4 +36,24 @@ test("project config adapters still apply in global scope", async () => {
 		await setScope(ctx, "global");
 		expect(settings(ctx).adapters.things.sync).toBe(true);
 	} finally { done(); }
+});
+
+test("a project config file outside the project root is refused", () => {
+	const { ctx, done } = mk({ file: "../outside.jsonl" }), prev = process.env.DIBS_FILE;
+	delete process.env.DIBS_FILE;
+	try { expect(() => settings(ctx)).toThrow("must stay inside the project"); }
+	finally { if (prev !== undefined) process.env.DIBS_FILE = prev; done(); }
+});
+
+test("two fresh snapshots racing storeFile register one project and share one file", () => {
+	const { ctx, done } = mk(), prev = process.env.DIBS_FILE;
+	delete process.env.DIBS_FILE;
+	try {
+		const a = settings(ctx), b = settings(ctx);
+		expect(a.id).not.toBe(b.id);
+		const fa = storeFile(ctx, a), fb = storeFile(ctx, b);
+		expect(fb).toBe(fa);
+		const lines = readFileSync(`${process.env.DIBS_HOME}/projects/projects.jsonl`, "utf8").trim().split("\n");
+		expect(lines).toHaveLength(1);
+	} finally { if (prev !== undefined) process.env.DIBS_FILE = prev; done(); }
 });

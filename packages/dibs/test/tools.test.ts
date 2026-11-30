@@ -64,3 +64,18 @@ test("an empty list result explains the query instead of returning []", () => {
 	expect(listNote("[]", { query: ["a", "b"], ready: true })).toContain('query "a" or "b", ready');
 	expect(listNote("[]", {})).toBe("No tasks in this store yet.");
 });
+test("edit keeps description \"\" so it clears; create drops it", async () => {
+	expect(await toolArgs("edit", { id: "x", description: "" }, o)).toEqual(["edit", "x", "--description", ""]);
+});
+test("human me that cannot be resolved throws", async () => {
+	await expect(toolArgs("list", { human: "me" }, { ...o, user: async () => undefined })).rejects.toThrow('Cannot resolve "me"');
+});
+test("ready passes query and runFile ready filters by it", async () => {
+	expect(await toolArgs("list", { ready: true, query: "foo" }, o)).toEqual(["ready", "--query", "foo"]);
+	const dir = mkdtempSync(join(tmpdir(), "ready-q-"));
+	const f = join(dir, "t.jsonl");
+	await runFile(f, ["create", "alpha", "--created-by", "a", "--claim", "c", "--human", ""]);
+	await runFile(f, ["create", "beta", "--created-by", "a", "--claim", "c", "--human", ""]);
+	expect(JSON.parse(await runFile(f, ["ready", "--query", "alp"]) as string).map((t: any) => t.name)).toEqual(["alpha"]);
+	rmSync(dir, { recursive: true });
+});

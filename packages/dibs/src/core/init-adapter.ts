@@ -1,22 +1,11 @@
 import { mkdirSync } from "node:fs";
-import { createInterface } from "node:readline";
+import { ask } from "./util.ts";
 import { readConfig, writeConfig, type Settings } from "./store.ts";
 
 export const adapterInstruction = "Ask the user whether to enable Things sync for this project first, then rerun dibs init --adapter things or dibs init --adapter none after their answer.";
 const connectInstruction = "Things sync enabled for this project. Requires macOS and Things 3. Run dibs init --connect for private DIBS_THINGS_TOKEN setup. No sync has been run.";
 
-export async function promptThings(): Promise<string | undefined> {
-	const rl = createInterface({ input: process.stdin, output: process.stdout });
-	try {
-		return await new Promise<string | undefined>((resolve) => {
-			rl.once("line", resolve);
-			rl.once("close", () => resolve(undefined));
-			rl.once("SIGINT", () => resolve(undefined));
-			rl.setPrompt("Enable Things sync for this project? [y/N] ");
-			rl.prompt();
-		});
-	} finally { rl.close(); }
-}
+export const promptThings = () => ask("Enable Things sync for this project? [y/N] ");
 
 export async function initAdapter(s: Settings, choice: "things" | "none" | undefined, interactive: boolean, prompt = promptThings): Promise<{ adapter: "things" | "none" | null; instruction?: string }> {
 	if (choice === undefined && s.adapters.things?.sync !== undefined) return { adapter: s.adapters.things.sync ? "things" : "none" };

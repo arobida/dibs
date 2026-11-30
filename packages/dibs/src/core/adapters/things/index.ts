@@ -8,8 +8,9 @@ import { dibsHome } from "../../store.ts";
 
 // The auth token is a secret: kept in ~/.dibs/adapters/things.json (0600), never in a config.json that may be committed.
 const tokenFile = () => join(dibsHome(), "adapters", "things.json");
+export const validToken = (v: unknown): v is string => typeof v === "string" && /^[\w-]+$/.test(v);
 export function saveThingsToken(token: string): string {
-	if (!/^[\w-]+$/.test(token)) throw new Error("Invalid Things auth token");
+	if (!validToken(token)) throw new Error("Invalid Things auth token");
 	mkdirSync(join(dibsHome(), "adapters"), { recursive: true, mode: 0o700 });
 	const file = tokenFile(), temp = `${file}.${randomUUID()}.tmp`;
 	try {
@@ -25,7 +26,7 @@ export function readThingsToken(): unknown {
 }
 function token(): string {
 	const value = readThingsToken();
-	if (typeof value !== "string" || !/^[\w-]+$/.test(value)) throw new Error("Things auth token missing or invalid: run dibs init --connect");
+	if (!validToken(value)) throw new Error("Things auth token missing or invalid: run dibs init --connect");
 	return value;
 }
 
@@ -72,10 +73,20 @@ export function thingsAdapter(ctx: Ctx, project: string): Adapter {
 			throw new Error(`Things did not save "${task.name}"`);
 		},
 		async update(id, patch) {
-			// sync() only sends fields that differ from Things' state, so no re-read here.
 			const params = { title: patch.name, notes: "description" in patch ? patch.description ?? "" : undefined, completed: patch.completed === undefined ? undefined : String(patch.completed) };
 			if (Object.values(params).every((v) => v === undefined)) return;
 			await open("update", { id, "auth-token": token(), ...params });
+			// Things applies URLs asynchronously and reports nothing, so re-read and return the fields still unchanged (sync keeps them pending).
+			const want = { name: patch.name?.trim(), description: "description" in patch ? patch.description || undefined : undefined, completed: patch.completed };
+			const sent = (["name", "description", "completed"] as const).filter((f) => (f === "description" ? "description" in patch : want[f] !== undefined));
+			let missing: string[] = sent;
+			for (let i = 0; i < 8; i++) {
+				const t = (await this.list()).find((x) => x.id === id);
+				missing = t ? sent.filter((f) => want[f] !== t[f]) : sent;
+				if (!missing.length) return [];
+				if (i < 7) await new Promise((r) => setTimeout(r, 250));
+			}
+			return missing;
 		},
 	};
 }

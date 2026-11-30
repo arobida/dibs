@@ -6,12 +6,11 @@ import { resolve } from "node:path";
 import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
 import { addLink, link, migrate, resolveLink, setScope, settings, storeFile } from "@dibs.ai/dibs/core/store.ts";
-import { listNote, toolArgs } from "@dibs.ai/dibs/core/tools.ts";
+import { descriptions as d, listNote, toolArgs } from "@dibs.ai/dibs/core/tools.ts";
 import { runFile, waitTasks } from "@dibs.ai/dibs/core/tasks.ts";
 import { watchFile } from "@dibs.ai/dibs/core/watch.ts";
 import { ghUser } from "@dibs.ai/dibs/core/identity.ts";
 import { syncAll as syncAllCore } from "@dibs.ai/dibs/core/adapters/sync-all.ts";
-import { saveThingsToken } from "@dibs.ai/dibs/core/adapters/things/index.ts";
 import type { Ctx } from "@dibs.ai/dibs/core/ctx.ts";
 import { glyph, panel, shown as shownCore, views, type View } from "@dibs.ai/dibs/core/panel.ts";
 
@@ -81,7 +80,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	// One shared runner behind six small tools, so each schema marks exactly the fields its action needs.
 	async function act(action: string, p: Record<string, any>, signal: AbortSignal | undefined, ctx: ExtensionContext) {
 		if (action === "link") return link(toCtx(pi, ctx), p.id);
-		if (action === "link_add") return addLink(toCtx(pi, ctx), p.id, p.file, p.heading);
+		if (action === "link_add") return await addLink(toCtx(pi, ctx), p.id, p.file, p.heading);
 		if (action === "resolve") return resolveLink(p.url);
 		if (action === "wait") return JSON.stringify(await waitTasks(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), p.ids, { timeoutMs: (p.timeout_seconds ?? 600) * 1000, signal }));
 		const args = await toolArgs(action, p, { creator: "pi", claim: claim(ctx), user: () => ghUser(toCtx(pi, ctx)) });
@@ -96,8 +95,8 @@ export default function taskPanel(pi: ExtensionAPI) {
 		try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); }
 		return action === "list" ? listNote(output, p) : output;
 	}
-	const Id = Type.String({ description: "Task id, or any unique prefix (e.g. a1b2c3 for proj-a1b2c3)" });
-	const Blockers = Type.Array(Type.String(), { description: "Ids (or unique prefixes) of tasks that must complete first" });
+	const Id = Type.String({ description: d.id });
+	const Blockers = Type.Array(Type.String(), { description: d.blockedBy });
 	const tool = (name: string, description: string, parameters: any, action = name.slice(5)) => pi.registerTool({
 		name, label: "Tasks", description, parameters: { ...parameters, additionalProperties: false }, // unknown fields fail loudly instead of being dropped
 		// Shown to the user as one family (`todo › create …`); the model still sees flat tools.
@@ -109,48 +108,46 @@ export default function taskPanel(pi: ExtensionAPI) {
 		},
 		async execute(_id, params, signal, _onUpdate, ctx) { return { content: [{ type: "text", text: await act(action, { ...(params as object) }, signal, ctx) }], details: {} }; },
 	});
-	tool("todo_list", "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).", Type.Object({
-		query: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())], { description: "Case-insensitive text to match in task id, name or description; an array matches tasks matching any item. Plain text: no OR/AND syntax" })),
-		ready: Type.Optional(Type.Boolean({ description: "Only tasks ready to work on" })),
-		human: Type.Optional(Type.String({ description: "Only tasks for this GitHub user; \"me\" for the current user" })),
+	tool("todo_list", d.list, Type.Object({
+		query: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())], { description: d.query })),
+		ready: Type.Optional(Type.Boolean({ description: d.ready })),
+		human: Type.Optional(Type.String({ description: d.listHuman })),
 	}));
-	tool("todo_create", "Create a task. Returns its id.", Type.Object({
-		name: Type.String({ description: "Task name, one line" }),
+	tool("todo_create", d.create, Type.Object({
+		name: Type.String({ description: d.name }),
 		// Required: Kimi often omitted it when optional; "" is allowed for no details.
-		description: Type.String({ description: "Task details; \"\" if none" }),
-		parent: Type.Optional(Type.String({ description: "Id of an existing task to nest under" })),
+		description: Type.String({ description: d.description }),
+		parent: Type.Optional(Type.String({ description: d.parent })),
 		blocked_by: Type.Optional(Blockers),
 	}));
-	tool("todo_edit", "Change a task. Give only the fields to change; at least one is required.", Type.Object({
+	tool("todo_edit", d.edit, Type.Object({
 		id: Id,
-		name: Type.Optional(Type.String({ description: "New task name" })),
-		description: Type.Optional(Type.String({ description: "New task details" })),
-		human: Type.Optional(Type.String({ description: "GitHub user in the loop; \"me\" for the current user; \"\" clears it" })),
-		blocked_by: Type.Optional(Type.Array(Type.String(), { description: "Replaces the blocker list; [] clears it" })),
+		name: Type.Optional(Type.String({ description: d.newName })),
+		description: Type.Optional(Type.String({ description: d.newDescription })),
+		human: Type.Optional(Type.String({ description: d.editHuman })),
+		blocked_by: Type.Optional(Type.Array(Type.String(), { description: d.editBlockedBy })),
 	}));
-	tool("todo_status", "Start or complete a task. Starting claims it for this session.", Type.Object({
+	tool("todo_status", d.status, Type.Object({
 		id: Id,
 		status: Type.Union([Type.Literal("started"), Type.Literal("completed")]),
-		result: Type.Optional(Type.String({ description: "Only with completed: what was done (default: Completed)" })),
-		force: Type.Optional(Type.Boolean({ description: "Only for the session that created the task: override another live session's claim, or start despite open blockers" })),
+		result: Type.Optional(Type.String({ description: d.result })),
+		force: Type.Optional(Type.Boolean({ description: d.force })),
 	}));
-	tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", Type.Object({ id: Id }));
-	tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", Type.Object({ url: Type.String({ description: "A dibs://<project-id>/<task-id> link" }) }), "resolve");
-	tool("todo_link_add", "Write a Markdown dibs:// link to a task into a Markdown file as a list item. Use this instead of typing a dibs:// URL yourself.", Type.Object({ id: Id, file: Type.String({ description: "Markdown file path, relative to the project folder; created if missing" }), heading: Type.Optional(Type.String({ description: "Add the link at the end of this heading's section (e.g. \"Handoff\"); default: end of file" })) }));
-	tool("todo_wait", "Block until the given tasks are completed (e.g. your blockers), instead of polling todo_list. Returns completed tasks with their results and any ids still open when it times out; call again to keep waiting.", Type.Object({ ids: Type.Array(Type.String(), { minItems: 1, description: "Task ids (or unique prefixes) to wait for" }), timeout_seconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 3600, description: "Give up after this many seconds (default 600)" })) }));
+	tool("todo_link", d.link, Type.Object({ id: Id }));
+	tool("todo_link_resolve", d.linkResolve, Type.Object({ url: Type.String({ description: d.url }) }), "resolve");
+	tool("todo_link_add", d.linkAdd, Type.Object({ id: Id, file: Type.String({ description: d.file }), heading: Type.Optional(Type.String({ description: d.heading })) }));
+	tool("todo_wait", d.wait, Type.Object({ ids: Type.Array(Type.String(), { minItems: 1, description: d.ids }), timeout_seconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 3600, description: d.timeout })) }));
 
 	pi.registerCommand("todos", {
-		description: "Show tasks or move todo.txt: /todos [current|project|completed|export <path>|import <path>|migrate .dibs|.agents/dibs|scope project|global|connect things <token>] [--global]", 
+		description: "Show tasks or move todo.txt: /todos [current|project|completed|export <path>|import <path>|migrate .dibs|.agents/dibs|scope project|global] [--global]",
 		async handler(args, ctx) {
 			try {
 				let want = String(args ?? "").trim();
 				const global = /\s--global$/.test(want);
 				if (global) want = want.slice(0, -9).trim();
-				const conn = want.match(/^connect\s+things\s+(\S+)$/);
-				if (conn) { ctx.ui.notify(saveThingsToken(conn[1]), "info"); await refresh(ctx); return; }
 				const mig = want.match(/^migrate\s+(\.dibs|\.agents\/dibs)$/);
 				const sc = want.match(/^scope\s+(project|global)$/);
-				if (mig || sc) { ctx.ui.notify(mig ? migrate(toCtx(pi, ctx), mig[1]) : await setScope(toCtx(pi, ctx), sc![1]), "info"); void watchStore(ctx); await refresh(ctx); return; }
+				if (mig || sc) { ctx.ui.notify(mig ? await migrate(toCtx(pi, ctx), mig[1]) : await setScope(toCtx(pi, ctx), sc![1]), "info"); void watchStore(ctx); await refresh(ctx); return; }
 				const io = want.match(/^(export|import)\s+(.+)$/);
 				if (io) {
 					const path = resolve(ctx.cwd, home(io[2].trim()));

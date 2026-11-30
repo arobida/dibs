@@ -72,10 +72,15 @@ export async function sync(file: string, base: string, adapter: Adapter, human?:
 			else if (rv[f] !== b[f]) (pull as Record<string, unknown>)[f] = rv[f];
 		}
 		const skipped = Object.keys(push).length ? (await adapter.update(r.id, { ...push, parent: push.parent && toRemote.get(push.parent), result: lv.result })) ?? [] : [];
-		link.base = Object.keys(pull).length ? await put({ id: lv.id, ...Object.fromEntries(Object.entries(pull).map(([k, v]) => [k, v ?? ""])) } as Task, Object.fromEntries(Object.keys(pull).map((k) => [k, (lv as any)[k] ?? null]))) : { ...lv };
-		// Pull refused (local changed meanwhile): keep the old base so the next sync pushes the local value.
-		for (const k of Object.keys(pull)) if ((link.base as any)[k] !== (rv as any)[k]) (link.base as any)[k] = (b as any)[k];
-		for (const f of skipped) if (f in push) (link.base as any)[f] = (b as any)[f];
+		// New base from agreed/accepted fields only: the saved record may carry local edits made mid-sync, which must stay pending.
+		const nb: Record<string, unknown> = { ...b };
+		for (const f of adapter.fields ?? fields) if (lv[f] === rv[f]) nb[f] = lv[f];
+		for (const [f, v] of Object.entries(push)) if (!skipped.includes(f)) nb[f] = v;
+		if (Object.keys(pull).length) {
+			const saved = await put({ id: lv.id, ...Object.fromEntries(Object.entries(pull).map(([k, v]) => [k, v ?? ""])) } as Task, Object.fromEntries(Object.keys(pull).map((k) => [k, (lv as any)[k] ?? null])));
+			for (const [k, v] of Object.entries(pull)) if ((saved as any)[k] === v) nb[k] = v; // refused pull keeps the old base
+		}
+		link.base = nb as unknown as Task;
 	}
 	} finally {
 		const temp = `${linksFile}.${randomUUID()}.tmp`;
