@@ -117,6 +117,20 @@ Left out: one small item. When scope is switched back to project, the global sto
 - Codex ranked #12 (build-agent) as Must fix. It is placed under Should fix here, because it needs a developer to type `..` by hand.
 - Codex reported no dead or duplicate code. The duplicates in #14–#16 are real, but they are about tidiness, not correctness.
 
+## Follow-up verification (2026-11-30)
+
+This pass checked the items the first version listed as "not checked". All scripts ran in a scratch folder with a throwaway `DIBS_HOME`.
+
+| Item | Method | Result |
+|---|---|---|
+| #4 Things update with a bad token | `open -g "things:///update?id=nonexistent&auth-token=badtoken&title=x"` on this Mac (Things 3 installed) | Exit 0. The adapter cannot tell a failed update from a successful one. Confirmed. |
+| #5 first-use race | 6 processes start together on a new global-scope project, ×8 runs | 2–6 global stores per run (1 expected). Up to 6 registry records. Duplicate `"id"` keys in `config.json` in 2 of 8 runs. Worse than first reported. |
+| #6 scope change during writes | 2 writers × 40 creates while a 3rd process runs `setScope("global")`, ×4 runs | 1 run: 2 tasks written to the abandoned store. 3 runs: writers crashed with `ENOENT` on the lock file, and 32–72 of 120 creates failed. Confirmed. |
+| Dependency advisories | `nub audit` + `nub why` | 2 moderate (`glob`, `minimatch`), both only in a dev dependency (Pi SDK → `@google/genai`). The published package is not affected. |
+| E2E scenarios | Read the committed Rex results for 2026-11-30 | s1–s4 (Claude Code) and s6 (Pi) pass. All of them ban `--force`, so #2 has no e2e coverage. |
+
+Still open: a full Things sync against the live app (it would write to the user's Things data), the plugins inside their hosts, and the `migrate` and registry races from #6.
+
 **Verdict:** Fix 1 and 2 first (trust and claims), then 3 and 4 (sync data loss).
 **Lean:** about -40 lines possible, -0 dependencies.
 **Not checked:** I did not re-run the e2e Rex scenarios; I only read their committed results from today. I did not run a full Things sync against the live app, because it would write to your real Things data. I did not run the Claude Code or opencode plugins inside their hosts. The `migrate` race and the registry lost-update in #6 were not stress-tested.
