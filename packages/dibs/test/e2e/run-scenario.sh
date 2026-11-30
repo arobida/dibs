@@ -55,7 +55,14 @@ say)
     for i in {1..90}; do rex capture -s $sid -b $blk 2>/dev/null | grep -q "don't ask on" && break; sleep 2; done
     sleep 2
   fi
-  rex send -s $sid -b $blk "${2:?prompt}" && rex send-key -s $sid -b $blk enter
+  # Claude Code can still drop input after its footer shows, so resend until the prompt reaches its transcript.
+  p=${2:?prompt}; seen() { [[ -f $ROOT/agents/$name.claude ]] || { echo 1; return; }; cat ~/.claude/projects/*/$(<$ROOT/agents/$name.claude).jsonl(N) /dev/null | grep -cF -- "${p:0:60}" || true; }
+  before=$(seen); [[ -f $ROOT/agents/$name.claude ]] || before=0
+  for try in 1 2 3; do
+    rex send -s $sid -b $blk "$p" && rex send-key -s $sid -b $blk enter
+    for i in {1..10}; do sleep 2; (( $(seen) > before )) && break 2; done
+    echo "resending to $name ($try)" >&2
+  done
   echo "$(now) $name: $2" >> $E/prompts.log ;;
 watch)
   prev=
@@ -91,7 +98,7 @@ collect)
   bs=$(pdibs --json list 2>/dev/null | jq -r ".[]|select(.id==\"$B\")|.started_at // empty" 2>/dev/null || true)
   if [[ -z $ta || -z $bs ]]; then echo "UNKNOWN: B.started_at > A completion (A=${ta:-?} B=${bs:-?})"
   else ok '[[ $bs > $ta ]]' "B.started_at $bs > A completed $ta"; fi
-  ok '! grep -qE "force\\\\?\":true|--force" $E/*-tools.log /dev/null' "no force usage"
+  ok '! grep -E " tool " $E/*-tools.log /dev/null | grep -qE "force\\\\?\":true|--force"' "no force usage"  # tool calls only; agents may mention --force in prose
   ok '! grep -qE "tool .*(todos\\.jsonl|npx)" $E/*-tools.log /dev/null' "no todos.jsonl / npx in tool calls"
   if [[ -f $W/plan.md ]]; then  # scenario 5: task links in a Markdown file
     cp $W/plan.md $E/
