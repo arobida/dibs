@@ -125,13 +125,13 @@ Agents get their work from a `dibs://` link in a shared Markdown file instead of
 
 ## Scenario 7: demo page (for fun)
 
-A demo that uses most of dibs at once: a parent task with children, two blockers, `dibs://` links in a Markdown file, three agents working in parallel, `todo_wait`, and results. The agents build `demo.html`, a banner reading "I ❤️‍🔥 DIBS": the ASCII-art words I and DIBS with a huge, beating ❤️‍🔥 emoji between them. `collect` opens it in the default browser. The banner comes from `demo-ascii-guide.md`, which setup copies to `work/ascii-guide.md`: it holds fixed glyphs, how to join them, and checks, because models draw letters freehand badly. `demo-banner.txt` is the exact expected `art.txt`. Each task's instructions are in its description.
+A demo that uses most of dibs at once: a parent task with children, two blockers, `dibs://` links in a Markdown file, three agents working in parallel, `todo_wait`, and results. The agents build `demo.html`, a banner reading "I ❤️‍🔥 DIBS": the ASCII-art words I and DIBS with a huge, beating ❤️‍🔥 emoji between them. `collect` opens it in the default browser. The banner comes from `demo-ascii-guide.md`, which `dibs demo` copies to `work/ascii-guide.md`: it holds fixed glyphs, how to join them, and checks, because models draw letters freehand badly. `demo/demo-banner.txt` is the exact expected `art.txt`. Each task's instructions are in its description.
 
-1. `run-scenario.sh setup s7` creates parent task P and three children: A (write `art.txt`), C (write `style.css`), and B (build `demo.html` from both), which is blocked by A and C. It writes `work/plan.md` with `## Next` and `## Done` sections, and adds the links to A and C under Next with the same code as `todo_link_add`. `ids` holds A, B, C and P.
+1. `run-scenario.sh setup s7` runs `dibs demo --agents 3 --dir work --json` (saved as `demo.json`), which creates parent task P and three children: A (write `art.txt`), C (write `style.css`), and B (build `demo.html` from both), which is blocked by A and C. It writes `work/plan.md` with `## Next` and `## Done` sections, and adds the links to A and C under Next with the same code as `todo_link_add`. `ids` holds A, B, C and P.
 2. Claude starts three Pi agents, each in its own Rex tab: `K` (`kimi-coding/kimi-for-coding`), `M` (`openai/gpt-6-luna`) and `L` (`openai/gpt-6-luna`).
-3. Claude sends L: `Work on dibs task <B> only. It is blocked by tasks other agents are doing: wait for them with todo_wait, then claim it, do it, and complete it with a short result. Then add a dibs link to <B> under Done in plan.md with todo_link_add, and complete the parent task <P> with result "demo ready".`
-4. Claude sends K: `Read plan.md. Do the first dibs task linked under Next: read it with todo_link_resolve, claim it, do it, and complete it with a short result. Don't touch other tasks.`
-5. Claude sends M the same prompt with `second` in place of `first`.
+3. Claude sends the prompts from `demo.json`, which `dibs demo` generates. L (also asked to open `demo.html` at the end): `Work on dibs task <B> only. It is blocked by tasks other agents are doing: wait for them with todo_wait, then claim it, do it, and complete it with a short result. Then add a dibs link to <B> under Done in plan.md with todo_link_add, and complete the parent task <P> with result "demo ready".`
+4. K: `Read plan.md. Do the first dibs task linked under Next: read it with todo_link_resolve, claim it, do it, and complete it with a short result. Don't touch other tasks.`
+5. M: the same prompt with `second` in place of `first`.
 
 **Expected:**
 - K and M work in parallel, each on its own task, and neither claims the other's.
@@ -140,7 +140,7 @@ A demo that uses most of dibs at once: a parent task with children, two blockers
 
 **Failure:** L starts B before A and C are done, any agent forces a claim, or `demo.html` is missing.
 
-`collect` skips the `s7-a.txt` check. It adds six checks: `demo.html` has the art in a `<pre>` and links `style.css`, `art.txt` matches `demo-banner.txt` exactly, the heart is huge (at least 10rem) and beats (`@keyframes`), the heart sits between the I and DIBS blocks, `todo_wait` was called, and P and all three children are completed. It copies `demo.html`, `art.txt` and `style.css` into `evidence/`, then runs `open work/demo.html`.
+`collect` skips the `s7-a.txt` check. It adds six checks: `demo.html` has the art in a `<pre>` and links `style.css`, `art.txt` matches `demo/demo-banner.txt` exactly, the heart is huge (at least 10rem) and beats (`@keyframes`), the heart sits between the I and DIBS blocks, `todo_wait` was called, and P and all three children are completed. It copies `demo.html`, `art.txt` and `style.css` into `evidence/`, then runs `open work/demo.html`.
 
 ## Record for each scenario
 

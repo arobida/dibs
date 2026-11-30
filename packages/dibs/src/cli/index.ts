@@ -8,6 +8,7 @@ import { agentSetupInstruction, detectAgent } from "../core/agent-verification.t
 import { initAgent } from "../core/init-agent.ts";
 import { initConnection } from "../core/init-connection.ts";
 import { initAdapter } from "../core/init-adapter.ts";
+import { demo, demoText, offerDemo } from "../core/demo.ts";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -27,8 +28,9 @@ const usage = `usage: dibs [--global] [--json] [--agent pi|claude-code|codex|ope
   create <name> [--description d] [--parent id] [--blocked-by a,b] [--human u]
   start <id> [--force] | complete <id> [--result r] [--force]
   edit <id> [--name n] [--description d] [--blocked-by a,b] [--human u ("" clears)]
-  init [--from dex] [--adapter things|none] [--connect] [--install-agent]   initialize an empty project store or copy Dex tasks once
+  init [--from dex] [--adapter things|none] [--connect] [--install-agent] [--demo]   initialize an empty project store or copy Dex tasks once
   import <file> | export [file]
+  demo [--agents 1|3] [--dir path]   set up the I ❤️‍🔥 DIBS demo in a throwaway folder
   doctor                    verify installation without writes or external contacts
   sync                      sync enabled adapters (things)
   link <id> | resolve <url>
@@ -54,7 +56,7 @@ const cliClaim = `cli:${process.env.DIBS_SESSION ?? agentName()}`;
 try {
 	const { values: v, positionals: [cmd, arg, ...rest] } = parseArgs({
 		allowPositionals: true,
-		options: { "install-agent": { type: "boolean" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" } },
+		options: { "install-agent": { type: "boolean" }, demo: { type: "boolean" }, agents: { type: "string" }, dir: { type: "string" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" } },
 	});
 	if (v.help || !cmd) { console.log(usage); process.exit(0); }
 	const agent = detectAgent(v.agent);
@@ -69,18 +71,26 @@ try {
 		const adapter = await initAdapter(settings({ ...ctx, trusted: () => true }, !!v.global), v.adapter, !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY);
 		const connection = await initConnection(ctx, settings({ ...ctx, trusted: () => true }, !!v.global), { consent: v.adapter === "things" || !!v.connect, interactive: !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY });
 		const agentSetup = await initAgent({ ...ctx, cwd: projectRoot(ctx.cwd) }, agent, { consent: !!v["install-agent"], interactive: !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY });
+		const demoRun = await offerDemo({ consent: !!v.demo, interactive: !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY });
 		const verification = doctor({ ...ctx, trusted: () => true }, !!v.global, agent);
 		const agentInstruction = agentSetupInstruction(agent);
-		if (v.json) console.log(JSON.stringify({ file, ...(fromDex ? { imported: added } : {}), ...adapter, connection, agentSetup, agentInstruction, doctor: verification, ...(!verification.ok ? { verificationError: "Storage initialization completed but verification failed; saved state was not rolled back." } : {}) }));
+		if (v.json) console.log(JSON.stringify({ file, ...(fromDex ? { imported: added } : {}), ...adapter, connection, agentSetup, agentInstruction, ...(demoRun ? { demo: demoRun } : {}), doctor: verification, ...(!verification.ok ? { verificationError: "Storage initialization completed but verification failed; saved state was not rolled back." } : {}) }));
 		else {
 			console.log(fromDex ? `Initialized ${file}; imported ${added} Dex tasks` : `Initialized ${file}`);
 			if (adapter.instruction) console.log(adapter.instruction);
 			console.log(connection.message);
 			console.log(agentSetup.message);
 			console.log(doctorText(verification));
+			if (demoRun) console.log("\n" + demoText(demoRun));
 			if (!verification.ok) console.error("Storage initialization completed but verification failed; saved state was not rolled back.");
 		}
 		process.exit(verification.ok && connection.status !== "error" && agentSetup.status !== "error" ? 0 : 1);
+	}
+	if (cmd === "demo") {
+		if (v.agents !== undefined && v.agents !== "1" && v.agents !== "3") throw new Error("--agents must be 1 or 3");
+		const r = await demo({ dir: v.dir && resolve(cwd, home(v.dir)), agents: v.agents === "3" ? 3 : 1 });
+		console.log(v.json ? JSON.stringify(r) : demoText(r));
+		process.exit(0);
 	}
 	if (cmd === "doctor") {
 		const report = doctor(ctx, !!v.global, agent);

@@ -48,9 +48,9 @@ run() {
   s6) agent L $L_MODEL && say L "$(ask $B " It is blocked by $A, which another agent is doing. Wait for it with todo_wait, then claim it.")" && sleep 30 &&
       agent K $K_MODEL && say K "$(ask $A)" && waitdone $B ;;
   s7) agent K $K_MODEL && agent M $L_MODEL && agent L $L_MODEL &&
-      say L "Work on dibs task $B only. It is blocked by $A and $C, which other agents are doing: wait for both with one todo_wait call on those two ids (not on $B), then read its full description with todo_list, claim it, do exactly what the description says, and complete it with a short result. Then add a dibs link to $B under Done in plan.md with todo_link_add, and complete the parent task $P with result 'demo ready'." &&
-      say K "Read plan.md. Do the first dibs task linked under Next: read it with todo_link_resolve, read its full description with todo_list, claim it, do exactly what the description says, and complete it with a short result. Don't touch other tasks." &&
-      say M "Read plan.md. Do the second dibs task linked under Next: read it with todo_link_resolve, read its full description with todo_list, claim it, do exactly what the description says, and complete it with a short result. Don't touch other tasks." &&
+      say L "$(jq -r .prompts.L $ROOTBASE/$N/demo.json)" &&
+      say K "$(jq -r .prompts.K $ROOTBASE/$N/demo.json)" &&
+      say M "$(jq -r .prompts.M $ROOTBASE/$N/demo.json)" &&
       waitdone $P ;;
   esac
 }

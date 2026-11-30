@@ -38,7 +38,8 @@ npx -y @dibs.ai/dibs --help
 
 | Command | Effect |
 |---|---|
-| `init [--from dex] [--adapter things\|none] [--connect] [--install-agent]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); import Dex tasks once with `--from dex` |
+| `init [--from dex] [--adapter things\|none] [--connect] [--install-agent] [--demo]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); import Dex tasks once with `--from dex` |
+| `demo [--agents 1\|3] [--dir path]` | Set up the I ❤️‍🔥 DIBS demo (see [Try the demo](#try-the-demo)) |
 | `doctor [--agent <host>]` | Read-only installation and storage checks; warnings exit 0, errors exit 1 |
 | `list [--query q] [--human u\|me]` | List tasks |
 | `ready [--human u\|me]` | List tasks with no open blockers |
@@ -97,6 +98,10 @@ Saved storage is not rolled back when connection, agent setup, or verification f
 Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, `todo_link_add`, and `todo_link_resolve`, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
 
 Doctor warns when CLI ownership falls back to a shared name. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change the [claim semantics](#cli).
+
+## Try the demo
+
+`dibs demo` builds a small web page, "I ❤️‍🔥 DIBS", with your agent. It creates a throwaway folder with four linked tasks, a `plan.md` and an ASCII-art guide, then prints a prompt. Start your agent in that folder with dibs installed, paste the prompt, and the agent opens `demo.html` when done. `--agents 3` prints three prompts for three parallel agent sessions; `--dir` picks the (empty or new) folder. `dibs init` offers the demo, and `init --demo` runs it without asking.
 
 ## Tasks
 

@@ -29,6 +29,7 @@
   "files": [
     "lib/",
     "skills/",
+    "demo/",
     "src/core/adapters/*/*.schema.json",
     "schema.json",
     "README.md",
