@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `dibs wait <id...>`, MCP and Pi tool `todo_wait`: block until tasks complete (e.g. blockers) instead of polling `todo_list`. Returns completed tasks and any ids still open at the timeout; the CLI exits 2 if any are open.
 - MCP and Pi tool `todo_link_add`: writes a task's `dibs://` link into a Markdown file as a list item, at the end of a named heading's section or of the file. Agents no longer type `dibs://` URLs themselves, and the skill says not to.
 
 - Renamed the MCP and Pi tool `todo_resolve` to `todo_link_resolve`. Agents read "resolve" as "mark done". The dibs skill now says to resolve a `dibs://` link before acting on it, and never to take the id out of the URL by hand.

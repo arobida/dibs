@@ -15,14 +15,17 @@ test("mcp server exposes the six task tools", async () => {
 	try {
 		expect(client.getServerVersion()?.version).toBe(JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf8")).version);
 		const text = (r: any) => r.content[0].text as string;
-		expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["todo_create", "todo_edit", "todo_link", "todo_link_add", "todo_link_resolve", "todo_list", "todo_panel", "todo_status"]);
+		expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["todo_create", "todo_edit", "todo_link", "todo_link_add", "todo_link_resolve", "todo_list", "todo_panel", "todo_status", "todo_wait"]);
 		const created = text(await client.callTool({ name: "todo_create", arguments: { name: "mcp thing", description: "" } }));
 		const id = /Created task (\S+)/.exec(created)![1];
 		const pan = JSON.parse(text(await client.callTool({ name: "todo_panel", arguments: { view: "project" } })));
 		expect(pan.title).toMatch(/^Project tasks \(/);
 		expect(JSON.stringify(pan.rows)).toContain("mcp thing");
 		expect(text(await client.callTool({ name: "todo_list", arguments: {} }))).toContain("mcp thing");
+		const waited = JSON.parse(text(await client.callTool({ name: "todo_wait", arguments: { ids: [id], timeout_seconds: 1 } })));
+		expect(waited.open).toEqual([id]);
 		expect((await client.callTool({ name: "todo_status", arguments: { id, status: "completed" } })).isError).toBeFalsy();
+		expect(JSON.parse(text(await client.callTool({ name: "todo_wait", arguments: { ids: [id] } }))).done[0].id).toBe(id);
 		expect((await client.callTool({ name: "todo_edit", arguments: { id } })).isError).toBe(true);
 	} finally { await client.close(); rmSync(dir, { recursive: true, force: true }); }
 }, 30000);

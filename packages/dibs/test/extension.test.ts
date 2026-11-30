@@ -27,7 +27,7 @@ test("registers the existing tool, command, shortcuts, and lifecycle hooks", () 
   registerShortcut: (key: string) => shortcuts.push(key),
   on: (event: string) => events.push(event),
  } as any);
- expect(tools.map(t => t.name)).toEqual(["todo_list", "todo_create", "todo_edit", "todo_status", "todo_link", "todo_link_resolve", "todo_link_add"]);
+ expect(tools.map(t => t.name)).toEqual(["todo_list", "todo_create", "todo_edit", "todo_status", "todo_link", "todo_link_resolve", "todo_link_add", "todo_wait"]);
  expect(commands).toEqual(["todos"]);
  expect(shortcuts).toEqual(["ctrl+shift+t", "ctrl+shift+v"]);
  expect(events).toEqual(["session_shutdown", "session_start", "before_agent_start"]);

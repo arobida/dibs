@@ -47,6 +47,7 @@ npx -y @dibs.ai/dibs --help
 | `edit <id> [--name n] [--description d] [--blocked-by a,b] [--human u]` | Edit a task; `--human ""` clears the human |
 | `import <file>`, `export [file]` | Read or write todo.txt |
 | `sync` | Sync with the adapters enabled in config; an adapter that another process is syncing prints `skipped` and is not waited for |
+| `wait <id...> [--timeout s]` | Block until the tasks complete (default 600 s); exit 2 if any are still open |
 | `link <id>`, `resolve <url>` | Make or follow a `dibs://<project-id>/<task-id>` link; `resolve` also accepts the `[name](dibs://...)` Markdown that `link` prints |
 | `panel [current\|project\|completed] [--mine a,b]` | Print the task panel |
 | `mcp` | Serve the task tools over MCP (stdio) |

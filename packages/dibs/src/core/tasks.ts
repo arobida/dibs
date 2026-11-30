@@ -12,6 +12,7 @@ import { basename, dirname } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { checkName, clean, parseTodo, todoLine, toTask, type Task } from "./todo.ts";
 import { isAlive, withLock } from "./util.ts";
+import { waitFor } from "./watch.ts";
 
 /** Thrown when a task's parent is missing, is the task itself, or is one of its descendants. */
 export class ParentError extends Error {}
@@ -173,4 +174,13 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 	const changed = ["name", "description", "blocked_by", "human"].filter((_, i) => JSON.stringify(after[i]) !== JSON.stringify(was[i]));
 	return `${changed.length ? `Updated ${what}; changed ${changed.join(", ")}` : `No change to ${what}; values already set`}${desc}${blockers}`;
 	}
+}
+
+/** Blocks until every task (id or unique prefix) is completed, or timeoutMs/signal ends the wait. Returns the completed tasks and the full ids still open. */
+export async function waitTasks(file: string, ids: string[], opts: { timeoutMs: number; signal?: AbortSignal }): Promise<{ done: Task[]; open: string[] }> {
+	if (!ids.length) throw new Error("wait needs at least one task id");
+	const read = async (): Promise<Task[]> => JSON.parse(await runFile(file, ["list"]));
+	const all = await read(), full = ids.map((r) => findId(all, r, file));
+	const split = (items: Task[]) => ({ done: full.flatMap((id) => items.filter((t) => t.id === id && t.completed)), open: full.filter((id) => !items.some((t) => t.id === id && t.completed)) });
+	return (await waitFor(file, async () => { const r = split(await read()); return r.open.length ? undefined : r; }, opts)) ?? split(await read());
 }

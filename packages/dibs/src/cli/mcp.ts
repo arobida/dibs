@@ -4,7 +4,7 @@ import { z } from "zod";
 import { listNote, toolArgs } from "../core/tools.ts";
 import { addLink, link, resolveLink, settings, storeFile, version } from "../core/store.ts";
 import { agentName, ghUser } from "../core/identity.ts";
-import { runFile } from "../core/tasks.ts";
+import { runFile, waitTasks } from "../core/tasks.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import { panel } from "../core/panel.ts";
 import type { Ctx } from "../core/ctx.ts";
@@ -75,6 +75,23 @@ server.registerTool("todo_panel", {
 		const tasks = JSON.parse(await runFile(storeFile(ctx, settings(ctx)), ["list"]));
 		return { content: [{ type: "text" as const, text: JSON.stringify(panel(tasks, view ?? "current", new Set(mine ?? []))) }] };
 	} catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
+});
+server.registerTool("todo_wait", {
+	description: "Block until the given tasks are completed (e.g. your blockers), instead of polling todo_list. Returns completed tasks with their results and any ids still open when it times out; call again to keep waiting.",
+	inputSchema: {
+		ids: z.array(z.string()).min(1).describe("Task ids (or unique prefixes) to wait for"),
+		timeout_seconds: z.number().int().min(1).max(3600).optional().describe("Give up after this many seconds (default 600)"),
+	},
+}, async ({ ids, timeout_seconds }: any, extra: any) => {
+	const token = extra._meta?.progressToken;
+	let n = 0;
+	// Progress notifications keep the client's idle timeout from cutting a long wait off.
+	const beat = token === undefined ? undefined : setInterval(() => { extra.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message: "waiting" } }).catch(() => {}); }, 60_000);
+	try {
+		const r = await waitTasks(storeFile(ctx, settings(ctx)), ids, { timeoutMs: (timeout_seconds ?? 600) * 1000, signal: extra.signal });
+		return { content: [{ type: "text" as const, text: JSON.stringify(r) }] };
+	} catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
+	finally { clearInterval(beat); }
 });
 
 await server.connect(new StdioServerTransport());

@@ -1,13 +1,14 @@
 import { type ExtensionAPI, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { Text, truncateToWidth, type TUI } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { existsSync, mkdirSync, watch, type FSWatcher, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
 import { addLink, link, migrate, resolveLink, setScope, settings, storeFile } from "@dibs.ai/dibs/core/store.ts";
 import { listNote, toolArgs } from "@dibs.ai/dibs/core/tools.ts";
-import { runFile } from "@dibs.ai/dibs/core/tasks.ts";
+import { runFile, waitTasks } from "@dibs.ai/dibs/core/tasks.ts";
+import { watchFile } from "@dibs.ai/dibs/core/watch.ts";
 import { ghUser } from "@dibs.ai/dibs/core/identity.ts";
 import { syncAll as syncAllCore } from "@dibs.ai/dibs/core/adapters/sync-all.ts";
 import { saveThingsToken } from "@dibs.ai/dibs/core/adapters/things/index.ts";
@@ -82,6 +83,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 		if (action === "link") return link(toCtx(pi, ctx), p.id);
 		if (action === "link_add") return addLink(toCtx(pi, ctx), p.id, p.file, p.heading);
 		if (action === "resolve") return resolveLink(p.url);
+		if (action === "wait") return JSON.stringify(await waitTasks(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), p.ids, { timeoutMs: (p.timeout_seconds ?? 600) * 1000, signal }));
 		const args = await toolArgs(action, p, { creator: "pi", claim: claim(ctx), user: () => ghUser(toCtx(pi, ctx)) });
 		const output = await run(ctx, args, signal);
 		// Track the full id from the reply: the call may have used a short prefix.
@@ -135,6 +137,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	tool("todo_link", "Get a Markdown dibs:// link to a task, for use in notes or other projects.", Type.Object({ id: Id }));
 	tool("todo_link_resolve", "Read the task behind a dibs:// link, from any project.", Type.Object({ url: Type.String({ description: "A dibs://<project-id>/<task-id> link" }) }), "resolve");
 	tool("todo_link_add", "Write a Markdown dibs:// link to a task into a Markdown file as a list item. Use this instead of typing a dibs:// URL yourself.", Type.Object({ id: Id, file: Type.String({ description: "Markdown file path, relative to the project folder; created if missing" }), heading: Type.Optional(Type.String({ description: "Add the link at the end of this heading's section (e.g. \"Handoff\"); default: end of file" })) }));
+	tool("todo_wait", "Block until the given tasks are completed (e.g. your blockers), instead of polling todo_list. Returns completed tasks with their results and any ids still open when it times out; call again to keep waiting.", Type.Object({ ids: Type.Array(Type.String(), { minItems: 1, description: "Task ids (or unique prefixes) to wait for" }), timeout_seconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 3600, description: "Give up after this many seconds (default 600)" })) }));
 
 	pi.registerCommand("todos", {
 		description: "Show tasks or move todo.txt: /todos [current|project|completed|export <path>|import <path>|migrate .dibs|.agents/dibs|scope project|global|connect things <token>] [--global]", 
@@ -168,25 +171,10 @@ export default function taskPanel(pi: ExtensionAPI) {
 	pi.registerShortcut("ctrl+shift+t", { description: "Toggle tasks", handler: async () => { collapsed = !collapsed; tui?.requestRender(); } });
 	pi.registerShortcut("ctrl+shift+v", { description: "Cycle task view (current/project/completed)", handler: async () => { view = views[(views.indexOf(view) + 1) % views.length]; tui?.requestRender(); } });
 	// Live panel: reload when the task storage changes, so tasks other agents add show up right away.
-	let watchers: FSWatcher[] = [];
-	const unwatch = () => { for (const w of watchers) w.close(); watchers = []; };
+	let unwatch = () => {};
 	async function watchStore(ctx: ExtensionContext) {
-		unwatch();
-		try {
-			const s = settings(toCtx(pi, ctx));
-			const file = storeFile(toCtx(pi, ctx), s);
-			const dir = dirname(file); mkdirSync(dir, { recursive: true });
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const later = (fn: () => Promise<unknown>) => { clearTimeout(timer); timer = setTimeout(() => { fn().catch(() => {}); }, 200); };
-			// Watch the folder, not the file: saves replace the file by rename.
-			const watchDir = (d: string, recursive: boolean, onChange: (name: string | null) => void) => {
-				if (!d || !existsSync(d)) return;
-				const w = watch(d, { recursive }, (_e, name) => onChange(name));
-				w.on("error", () => w.close());
-				watchers.push(w);
-			};
-			watchDir(dir, false, (name) => { if (name === file.slice(dir.length + 1)) later(() => refresh(ctx)); });
-		} catch {}
+		unwatch(); unwatch = () => {};
+		try { unwatch = watchFile(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), () => { refresh(ctx).catch(() => {}); }); } catch {}
 	}
 	pi.on("session_shutdown", async (_event, ctx) => { unwatch(); try { await runFile(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), ["release", "--claim", claim(ctx)]); } catch {} });
 	pi.on("session_start", async (_event, ctx) => { void watchStore(ctx); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); } });

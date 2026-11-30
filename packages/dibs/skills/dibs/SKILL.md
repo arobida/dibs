@@ -53,6 +53,7 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 - Prefix every command with `DIBS_AGENT=<your agent name>` (e.g. `DIBS_AGENT=claude-code dibs create ...`) so tasks record who created them.
 - If `dibs` is not on your PATH, run `npx -y @dibs.ai/dibs` in its place (e.g. `npx -y @dibs.ai/dibs list`).
 - Given a `dibs://` link, read it with `todo_link_resolve` (or `dibs resolve`) first. Never take the task id out of the URL by hand.
+- To wait for a task (e.g. a blocker) to complete, call `todo_wait` instead of polling `todo_list`; call it again if it times out with ids still open.
 - To put a task link in a Markdown file, use `todo_link_add`, which writes it under the heading you name. Never type a `dibs://` URL yourself.
 - Ids accept a unique prefix: `dibs start a1b` works when only one id starts with `a1b`.
 - Keep the name short. Put details, context, and acceptance criteria in `--description`.

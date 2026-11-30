@@ -17,7 +17,7 @@ import { home } from "../core/util.ts";
 import { findRoot, initStore, link, migrate, projectRoot, resolveLink, setScope, settings, storeFile } from "../core/store.ts";
 import { mergeDexTasks, readDexTasks } from "../core/imports/dex.ts";
 import { agentName, ghUser } from "../core/identity.ts";
-import { runFile } from "../core/tasks.ts";
+import { runFile, waitTasks } from "../core/tasks.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import type { Ctx } from "../core/ctx.ts";
 import { panel, panelText, views, type View } from "../core/panel.ts";
@@ -33,6 +33,7 @@ const usage = `usage: dibs [--global] [--json] [--agent pi|claude-code|codex|ope
   sync                      sync enabled adapters (things)
   link <id> | resolve <url>
   panel [current|project|completed] [--mine a,b]   task panel text (--json: rows)
+  wait <id...> [--timeout s]   block until tasks complete (exit 2 if still open)
   mcp                       serve the task tools over MCP (stdio)
   scope project|global | migrate .dibs|.agents/dibs
 env: DIBS_AGENT names the creator; DIBS_USER sets your GitHub user; DIBS_TRUST=1 trusts cwd; DIBS_SESSION overrides the session id`;
@@ -51,9 +52,9 @@ const ctx: Ctx = {
 
 const cliClaim = `cli:${process.env.DIBS_SESSION ?? agentName()}`;
 try {
-	const { values: v, positionals: [cmd, arg] } = parseArgs({
+	const { values: v, positionals: [cmd, arg, ...rest] } = parseArgs({
 		allowPositionals: true,
-		options: { "install-agent": { type: "boolean" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" } },
+		options: { "install-agent": { type: "boolean" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" } },
 	});
 	if (v.help || !cmd) { console.log(usage); process.exit(0); }
 	const agent = detectAgent(v.agent);
@@ -99,6 +100,14 @@ try {
 		const tasks = JSON.parse(await runFile(storeFile(ctx, settings(ctx, v.global)), ["list"]));
 		const p = panel(tasks, view, new Set(v.mine?.split(",").filter(Boolean)));
 		out(v.json ? JSON.stringify(p) : panelText(p));
+	}
+	else if (cmd === "wait") {
+		const secs = v.timeout === undefined ? 600 : Number(v.timeout);
+		if (!(secs >= 0)) throw new Error("--timeout needs a number of seconds");
+		const r = await waitTasks(storeFile(ctx, settings(ctx, v.global)), [need(), ...rest], { timeoutMs: secs * 1000 });
+		if (v.json) out(JSON.stringify(r));
+		else { for (const t of r.done) out(`[x] ${t.id} ${t.name} — ${t.result ?? "Completed"}`); if (r.open.length) out(`still open: ${r.open.join(", ")}`); }
+		if (r.open.length) process.exit(2);
 	}
 	else if (cmd === "sync") {
 		const s = settings(ctx, v.global), res = await syncAll(ctx, s, storeFile(ctx, s));

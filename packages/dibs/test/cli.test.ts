@@ -33,6 +33,18 @@ test("create/list/start/edit/complete/export/import round trip", () => {
 	expect(run(other, "list").out).toContain("Write more docs");
 });
 
+test("wait exits 2 on timeout and 0 when complete", () => {
+	const cwd = mkdtempSync(join(tmpdir(), "dibs-cli-"));
+	const id = /task (\S+)/.exec(run(cwd, "create", "Waitee").out)![1];
+	const w = run(cwd, "wait", id, "--timeout", "1");
+	expect(w.code).toBe(2);
+	expect(w.out).toContain(`still open: ${id}`);
+	run(cwd, "complete", id, "--result", "fine");
+	const d = run(cwd, "wait", id);
+	expect(d.code).toBe(0);
+	expect(d.out).toContain(`[x] ${id} Waitee — fine`);
+});
+
 test("unknown command and missing arg exit 1 on stderr", () => {
 	const cwd = mkdtempSync(join(tmpdir(), "dibs-cli-"));
 	const r = run(cwd, "bogus");
