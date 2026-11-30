@@ -160,7 +160,7 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 		if (open.length && !force) throw new Error(`Task ${value} is blocked by open task(s) ${open.join(", ")}; finish them first`);
 		forced = force && (claimed || open.length > 0);
 		if (action === "start") { task.started_at = new Date().toISOString(); if (claim) task.claimed_by = claim; }
-		else if (action === "complete") { task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = option("--result"); }
+		else if (action === "complete") { task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = option("--result"); task.completed_by = option("--completed-by"); }
 		else if (action === "edit") { if (option("--name") !== undefined) task.name = option("--name")!; if (option("--description") !== undefined) task.description = option("--description"); if (option("--human") !== undefined) task.human = option("--human"); if (option("--blocked-by") !== undefined) { task.blocked_by = ids(option("--blocked-by"))?.map((b) => findId(items, b, file)); checkBlockers(items, task.id, task.blocked_by); } }
 		else throw new Error(`Unknown action: ${action}`);
 	}

@@ -27,7 +27,7 @@ test("blocked_by arrays are joined", async () => {
 	expect(await toolArgs("edit", { id: "x", blocked_by: ["a", "b"] }, o)).toEqual(["edit", "x", "--blocked-by", "a,b"]);
 });
 test("status completed adds claim and force", async () => {
-	expect(await toolArgs("status", { id: "x", status: "completed", force: true }, o)).toEqual(["complete", "x", "--result", "Completed", "--claim", "c1", "--force"]);
+	expect(await toolArgs("status", { id: "x", status: "completed", force: true }, o)).toEqual(["complete", "x", "--result", "Completed", "--claim", "c1", "--completed-by", "me-agent", "--force"]);
 });
 
 test("Pi tracks the full id when started by a short prefix", async () => {

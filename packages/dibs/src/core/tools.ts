@@ -57,7 +57,7 @@ export async function toolArgs(action: string, params: Record<string, any>, o: {
 	if (action === "list") args = [...[p.ready ? "ready" : "list", ...queries(query).flatMap((q) => ["--query", q])], ...(human ? ["--human", human] : [])];
 	else if (action === "create") args = ["create", name, ...(description !== undefined ? ["--description", description] : []), ...(parent ? ["--parent", parent] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), "--created-by", o.creator, "--claim", o.claim, "--human", await o.user() ?? ""];
 	else if (action === "edit") args = ["edit", id, ...(name !== undefined ? ["--name", name] : []), ...(description !== undefined ? ["--description", description] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), ...(human !== undefined ? ["--human", human] : [])];
-	else if (p.status === "completed") args = ["complete", id, "--result", result || "Completed", "--claim", o.claim];
+	else if (p.status === "completed") args = ["complete", id, "--result", result || "Completed", "--claim", o.claim, "--completed-by", o.creator];
 	else if (result !== undefined) throw new Error("result is only for status completed");
 	else args = ["start", id, "--claim", o.claim];
 	if (force && action === "status") args.push("--force");

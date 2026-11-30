@@ -21,6 +21,10 @@ test("created_by and human round trip through JSONL and todo.txt", async () => {
 		const [t] = JSON.parse(await runFile(file, ["list"]) as string);
 		expect(t).toMatchObject({ created_by: "@bob", human: "bob" });
 		expect(parseTodo(todoLine(t))).toMatchObject({ created_by: "@bob", human: "bob" });
+		await runFile(file, ["complete", t.id, "--completed-by", "pi"]);
+		const [d] = JSON.parse(await runFile(file, ["list"]) as string);
+		expect(d.completed_by).toBe("pi");
+		expect(parseTodo(todoLine(d)).completed_by).toBe("pi");
 		await runFile(file, ["edit", t.id, "--human", ""]);
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0].human).toBeUndefined();
 	} finally { rmSync(dir, { recursive: true, force: true }); }

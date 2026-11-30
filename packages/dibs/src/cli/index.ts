@@ -138,7 +138,7 @@ try {
 			args = ["edit", need(), ...opt("name"), ...opt("description"), ...opt("blocked-by"), ...(who === undefined ? [] : ["--human", who])];
 		}
 		else if (cmd === "start") args = ["start", need(), "--claim", cliClaim, ...(v.force ? ["--force"] : [])];
-		else if (cmd === "complete") args = ["complete", need(), "--result", v.result || "Completed", "--claim", cliClaim, ...(v.force ? ["--force"] : [])];
+		else if (cmd === "complete") args = ["complete", need(), "--result", v.result || "Completed", "--claim", cliClaim, "--completed-by", agentName(), ...(v.force ? ["--force"] : [])];
 		else if (cmd === "import") args = ["import", readFileSync(resolve(cwd, home(need())), "utf8")];
 		else if (cmd === "export") args = ["export"];
 		else throw new Error(`Unknown command: ${cmd}\n${usage}`);
