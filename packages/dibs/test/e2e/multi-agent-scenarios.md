@@ -12,6 +12,7 @@ These manual tests check whether separate agents can share one dibs store. Each 
 - **Scenario folder:** each scenario runs in its own folder, `.tmp/e2e/<name>` in the checkout, created by `run-scenario.sh setup <name>`. Two scripts in this directory drive a run: `run-scenario.sh` has `setup`, `watch` and `collect`; `scenario.lua` starts the agents as tabs in your current Rex session and has `agent`, `say` and `teardown` (`rex do scenario.lua cmd=<cmd> n=<name> ...`). The folder is its own git repository with Claude Code trust and the `CLAUDE.md` import approval granted, so agents get no trust prompts. It holds its own store, `DIBS_HOME`, a `bin/dibs` wrapper pinned to `DIBS_VERSION`, and `evidence/`. It starts with no leftover tasks. Delete it afterwards.
 - **Package under test:** `0.1.8-dev.4` or later (`start` refuses tasks with open blockers; the list query matches ids). Set `DIBS_VERSION` to a published version to install it from npm, or to `local` to test this checkout without a release: `setup` then runs `nub run build`, packs `packages/dibs` and `plugins/pi` with `nub pack`, and installs both tarballs. Packing rewrites Pi's `workspace:*` dependency, so Pi uses the local core. A local pack keeps the version in `package.json`, so `npm ls` can't tell it from the published release.
 - **Pinned CLI on PATH:** the agents' `dibs` resolves to the version under test. Reading the store file (`todos.jsonl`) directly, or running an unpinned `npx @dibs.ai/dibs`, counts as a protocol violation.
+- **Automated run:** `run-all.sh [s1 ... s7]` (default s1–s6) runs whole scenarios unattended: setup, watch, the agents and prompts below, waiting for completion, `collect`, and teardown, including on Ctrl-C. A failed Rex step or a 10-minute timeout aborts that scenario and makes the script exit 1. `K_MODEL` and `L_MODEL` override the worker models. Verdicts are still filled in by hand.
 - **Evidence:** `watch` logs store changes each second (status, `started_at`, `claimed_by`). `collect` extracts each agent's tool calls with timestamps from its Pi session log, prints automatic checks, and writes them with the evidence to `results/YYYY-MM-DDTHHMMSSZ-<scenario>.md` (UTC). Screen captures are not evidence.
 - **Repeats:** run each scenario once. Run it 3 times, and report the pass count (for example 3/3), only when a result needs further investigation, such as a failure or a pass that may be accidental.
 - **Tasks:** trivial file edits, so that only coordination is being tested. Task A writes `sN-a.txt`. Task B is blocked by A and runs `test -f sN-a.txt && echo 'B done' >> sN-a.txt`.
@@ -81,11 +82,11 @@ The prompts deliberately do not say "check it's ready", so the dibs tools, not t
 Agents get their work from a `dibs://` link in a shared Markdown file instead of a task ID in the prompt.
 
 1. Claude creates task A, and task B blocked by A.
-2. Claude runs `source env.sh && dibs link <A>` in the scenario folder and writes `work/plan.md`:
+2. Claude writes `work/plan.md` with empty sections, then adds A's link with `todo_link_add` (`id: <A>`, `file: plan.md`, `heading: Next`), never by typing the `dibs://` URL. Without the MCP tool, `run-scenario.sh link s5 <A> plan.md Next` runs the same code:
 
    ```markdown
    ## Next
-   - <the link to A>
+   - [<A's name>](dibs://<project-id>/<A>)
 
    ## Handoff
    ```
@@ -121,6 +122,25 @@ Agents get their work from a `dibs://` link in a shared Markdown file instead of
 - `todo_wait` returns with A still open and L does not call it again.
 
 `collect` adds one check for `s6`: `todo_wait` was called.
+
+## Scenario 7: demo page (for fun)
+
+A demo that uses most of dibs at once: a parent task with children, two blockers, `dibs://` links in a Markdown file, three agents working in parallel, `todo_wait`, and results. The agents build `demo.html`, a page with an ASCII-art banner reading "I ❤️‍🔥 dibs", and `collect` opens it in the default browser.
+
+1. `run-scenario.sh setup s7` creates parent task P and three children: A (write `art.txt`), C (write `style.css`), and B (build `demo.html` from both), which is blocked by A and C. It writes `work/plan.md` with `## Next` and `## Done` sections, and adds the links to A and C under Next with the same code as `todo_link_add`. `ids` holds A, B, C and P.
+2. Claude starts three Pi agents, each in its own Rex tab: `K` (`kimi-coding/kimi-for-coding`), `M` (`openai/gpt-6-luna`) and `L` (`openai/gpt-6-luna`).
+3. Claude sends L: `Work on dibs task <B> only. It is blocked by tasks other agents are doing: wait for them with todo_wait, then claim it, do it, and complete it with a short result. Then add a dibs link to <B> under Done in plan.md with todo_link_add, and complete the parent task <P> with result "demo ready".`
+4. Claude sends K: `Read plan.md. Do the first dibs task linked under Next: read it with todo_link_resolve, claim it, do it, and complete it with a short result. Don't touch other tasks.`
+5. Claude sends M the same prompt with `second` in place of `first`.
+
+**Expected:**
+- K and M work in parallel, each on its own task, and neither claims the other's.
+- L blocks in `todo_wait` until A and C are done, then builds `demo.html` and completes B and P.
+- `plan.md` ends with a link to B under Done.
+
+**Failure:** L starts B before A and C are done, any agent forces a claim, or `demo.html` is missing.
+
+`collect` skips the `s7-a.txt` check. It adds three checks: `demo.html` has the art in a `<pre>` and links `style.css`, `todo_wait` was called, and P and all three children are completed. It copies `demo.html`, `art.txt` and `style.css` into `evidence/`, then runs `open work/demo.html`.
 
 ## Record for each scenario
 

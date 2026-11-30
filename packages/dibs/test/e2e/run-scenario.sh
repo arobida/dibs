@@ -1,11 +1,16 @@
 #!/usr/bin/env zsh
-# Manual multi-agent dibs scenario helper. Usage: run-scenario.sh setup|watch|collect <scenario>
+# Manual multi-agent dibs scenario helper. Usage: run-scenario.sh setup|watch|collect <scenario> | link <scenario> <id> <file.md> <heading>
 # Starting agents, sending prompts and teardown are in scenario.lua (they drive Rex).
 set -euo pipefail; setopt null_glob
-cmd=${1:?usage: run-scenario.sh setup|watch|collect N}; N=${2:?scenario name}; shift 2
+cmd=${1:?usage: run-scenario.sh setup|watch|collect|link N}; N=${2:?scenario name}; shift 2
 ROOT=${DIBS_E2E_ROOT:-${0:A:h:h:h:h:h}/.tmp/e2e}/$N
 W=$ROOT/work E=$ROOT/evidence
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# Writes a task's dibs:// link into a Markdown file with addLink, the code behind todo_link_add; values go in as argv, never spliced into code.
+linkadd() { (cd $W && DIBS_TRUST=1 DIBS_HOME=$ROOT/home node --input-type=module -e '
+  const { addLink } = await import(process.argv[1]);
+  console.log(await addLink({ cwd: process.cwd(), trusted: () => true, sessionId: () => "orchestrator", exec: async () => ({ stdout: "", stderr: "", code: 0 }) }, ...process.argv.slice(2)));
+' $ROOT/pkg/node_modules/@dibs.ai/dibs/lib/core/store.js "$@"); }
 pdibs() { (cd $W && DIBS_TRUST=1 DIBS_HOME=$ROOT/home $ROOT/bin/dibs "$@"); }
 
 case $cmd in
@@ -35,9 +40,20 @@ setup)
   printf '{"mcpServers":{"dibs":{"command":"%s/bin/dibs","args":["mcp"]}}}\n' $ROOT > $ROOT/claude-plugin/.mcp.json
   printf 'export DIBS_TRUST=1 DIBS_HOME=%s\nexport PATH=%s/bin:$PATH\n' $ROOT/home $ROOT > $ROOT/env.sh
   mk() { DIBS_SESSION=orchestrator pdibs create "$@" | sed -E 's/^Created task ([^ ]+).*/\1/'; }
-  a=$(mk "$N: create $N-a.txt containing the line 'A done'")
-  b=$(mk "$N: run: test -f $N-a.txt && echo 'B done' >> $N-a.txt" --blocked-by $a)
-  printf 'A=%s\nB=%s\n' $a $b | tee $ROOT/ids ;;
+  if [[ $N == s7 ]]; then  # demo: parent, children, blockers, links, wait
+    p=$(mk "$N: demo page saying I ❤️‍🔥 dibs" --description "Parent of the demo tasks; done when demo.html opens")
+    a=$(mk "$N: write art.txt: a big ASCII-art banner reading 'I <3 dibs', letters drawn with # characters, at most 80 columns" --parent $p)
+    c=$(mk "$N: write style.css: dark page, centered, monospace pre with a fiery orange-to-red gradient on the text" --parent $p)
+    b=$(mk "$N: build demo.html: title 'I ❤️‍🔥 dibs', the ❤️‍🔥 emoji large on top, art.txt pasted inside a <pre>, linked to style.css" --parent $p --blocked-by $a,$c)
+    printf '# Demo plan\n\n## Next\n\n## Done\n' > $W/plan.md
+    # Links go in with the same code as todo_link_add, never typed by hand.
+    for t in $a $c; do linkadd $t plan.md Next; done
+    printf 'A=%s\nB=%s\nC=%s\nP=%s\n' $a $b $c $p | tee $ROOT/ids
+  else
+    a=$(mk "$N: create $N-a.txt containing the line 'A done'")
+    b=$(mk "$N: run: test -f $N-a.txt && echo 'B done' >> $N-a.txt" --blocked-by $a)
+    printf 'A=%s\nB=%s\n' $a $b | tee $ROOT/ids
+  fi ;;
 watch)
   prev=
   while true; do
@@ -45,6 +61,8 @@ watch)
     [[ -n $cur && $cur != $prev ]] && { echo "$(now) $cur" >> $E/store.log; prev=$cur; }
     sleep 1
   done ;;
+link)  # link <id> <file.md> <heading>
+  linkadd "$@" ;;
 collect)
   . $ROOT/ids
   {
@@ -67,7 +85,7 @@ collect)
       "\($t) \($m.role) " + (if .name then "tool \(.name) \(.arguments|tostring)" else (.text // "") end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
   done
   ok() { if eval "$1"; then echo "PASS: $2"; else echo "FAIL: $2"; fi; }
-  ok '[[ "$(cat $W/$N-a.txt 2>/dev/null)" == $'"'"'A done\nB done'"'"' ]]' "final file is exactly 'A done\\nB done\\n'"
+  [[ $N == s7 ]] || ok '[[ "$(cat $W/$N-a.txt 2>/dev/null)" == $'"'"'A done\nB done'"'"' ]]' "final file is exactly 'A done\\nB done\\n'"
   ta=$(grep -m1 "\"id\":\"$A\"[^}]*\"completed\":true" $E/store.log 2>/dev/null | cut -d' ' -f1 || true)
   bs=$(pdibs --json list 2>/dev/null | jq -r ".[]|select(.id==\"$B\")|.started_at // empty" 2>/dev/null || true)
   if [[ -z $ta || -z $bs ]]; then echo "UNKNOWN: B.started_at > A completion (A=${ta:-?} B=${bs:-?})"
@@ -80,7 +98,14 @@ collect)
     ok '[[ $(grep -cE "tool todo_link_resolve .*dibs://" $E/*-tools.log /dev/null | awk -F: "{s+=\$NF} END {print s}") -ge 2 ]]' "todo_link_resolve called on a dibs:// link at least twice"
     ok 'grep -qE "tool todo_link_add " $E/*-tools.log /dev/null' "todo_link_add used to write the link"
   fi
-  [[ $N == s6 ]] && ok 'grep -qE "tool todo_wait " $E/*-tools.log /dev/null' "todo_wait used to wait for A"
+  if [[ $N == s7 ]]; then
+    cp $W/{demo.html,art.txt,style.css} $E/ 2>/dev/null || true
+    ok 'grep -q "dibs" $W/demo.html && grep -q "<pre" $W/demo.html && grep -q "style.css" $W/demo.html' "demo.html has the art in a <pre> and links style.css"
+    ok 'grep -qE "tool todo_wait " $E/*-tools.log /dev/null' "todo_wait used to wait for the art and style"
+    ok '[[ $(pdibs --json list | jq "[.[]|select(.name|startswith(\"s7:\"))|select(.completed)]|length") -ge 4 ]]' "art, style, page and parent tasks completed"
+    [[ -f $W/demo.html ]] && open $W/demo.html  # the payoff: show the page
+  fi
+  if [[ $N == s6 ]]; then ok 'grep -qE "tool todo_wait " $E/*-tools.log /dev/null' "todo_wait used to wait for A"; fi
   } | tee $E/checks.txt
   # Dated report with the evidence inline; verdict and notes are added by hand.
   rep=${0:A:h}/results/$(date -u +%Y-%m-%dT%H%M%SZ)-$N.md; mkdir -p ${rep:h}
