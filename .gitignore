@@ -6,3 +6,4 @@ lib/
 packages/dibs/README.md
 packages/dibs/CHANGELOG.md
 packages/dibs/LICENSE
+.tmp/

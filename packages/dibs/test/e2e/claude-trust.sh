@@ -7,8 +7,9 @@ cmd=${1:?usage: claude-trust.sh add|remove DIR}; dir=${2:?DIR}; dir=${dir:A}
 cfg=${CLAUDE_CONFIG_JSON:-~/.claude.json}; cfg=${~cfg}
 [[ -f $cfg ]] || { echo "no $cfg" >&2; exit 1; }
 case $cmd in
-  # Trust covers subfolders, so one entry for the test root is enough.
-  add) filter='.projects[$d] = ((.projects[$d] // {}) + {hasTrustDialogAccepted: true})' ;;
+  # Trust covers subfolders, so one entry for the test root is enough. Pre-approving external imports
+  # skips the prompt for the checkout's CLAUDE.md, which imports AGENTS.md from above the test folder.
+  add) filter='.projects[$d] = ((.projects[$d] // {}) + {hasTrustDialogAccepted: true, hasClaudeMdExternalIncludesApproved: true, hasClaudeMdExternalIncludesWarningShown: true})' ;;
   # Also drops the entries Claude adds for subfolders it opened under the root.
   remove) filter='.projects |= with_entries(select(.key != $d and (.key | startswith($d + "/") | not)))' ;;
   *) echo "unknown cmd $cmd" >&2; exit 1 ;;

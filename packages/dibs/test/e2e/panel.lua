@@ -1,19 +1,10 @@
--- UI tests for the dibs task panels: drives real agent TUIs in a throwaway Rex session.
+-- UI tests for the dibs task panels: drives real agent TUIs in tabs of the caller's Rex session.
 -- Usage: nub run test:ui   (builds first), or: rex do packages/dibs/test/e2e/panel.lua [agent=pi|claude|opencode]
 -- Needs Rex and the agent CLIs on PATH.
 -- No prompts are sent, so no model tokens are spent; only the panel UI is exercised.
 -- Claude's panel reads tasks through the plugin's MCP server; the other panels read this checkout's core directly.
-local TERM = "com.superlogical.terminal"
-local SID -- the throwaway session; block calls default to the caller's session otherwise
-
-local function sh(argv, opts)
-  local r, err = rex.exec(argv, opts)
-  if not r then error(err, 0) end
-  if not r.ok then error(table.concat(argv, " ") .. ": " .. r.stderr .. r.stdout, 0) end
-  return (r.stdout:gsub("%s+$", ""))
-end
-
-local root = sh({ "git", "rev-parse", "--show-toplevel" })
+local L = require("lib")
+local sh, root, expect, type_line = L.sh, L.root, L.expect, L.type_line
 
 -- Each agent: how to start it with the local plugin, the slash command that switches to the project view, and whether the panel reloads on its own.
 local agents = {
@@ -26,7 +17,7 @@ local agents = {
     -- Claude Code loads plugin modules only in a trusted folder: claude-trust.sh adds the temp folder
     -- to ~/.claude.json for the run and removes it afterwards.
     trust = true,
-    fail = { ["Yes, I trust this folder"] = "trust prompt shown: claude-trust.sh did not take effect" },
+    fail = { ["Yes, I trust this folder"] = "trust prompt shown: claude-trust.sh did not take effect", ["Allow external CLAUDE.md file imports"] = "imports prompt shown: claude-trust.sh did not take effect" },
     setup = function(dir)
       sh({ "cp", "-R", root .. "/dist/claude-code", dir .. "/plugin" })
       -- The published .mcp.json runs npx; the test runs this checkout's CLI through the shim, so shim.log proves it.
@@ -58,42 +49,11 @@ local agents = {
   },
 }
 
-local function screen(block_id)
-  local r = rex.block.call(TERM, "format", { session_id = SID, block_id = block_id, trim = true })
-  return r and r.content or ""
-end
-
-local function type_line(block_id, text)
-  rex.block.call(TERM, "write", { session_id = SID, block_id = block_id, data = text })
-  rex.sleep(0.5) -- let autocomplete settle before Enter
-  rex.block.call(TERM, "write", { session_id = SID, block_id = block_id, data = "\r" })
-end
-
--- Poll the screen until every plain-text needle shows; a "fail" pattern aborts at once,
--- a "dismiss" pattern gets its keys written (e.g. Esc to close a startup popup).
-local function expect(block_id, needles, timeout, fail, dismiss)
-  local deadline, s = os.time() + timeout, ""
-  repeat
-    s = screen(block_id)
-    for p, keys in pairs(dismiss or {}) do
-      if s:find(p, 1, true) then rex.block.call(TERM, "write", { session_id = SID, block_id = block_id, data = keys }) end
-    end
-    for p, why in pairs(fail or {}) do
-      if s:find(p, 1, true) then error({ error = why, screen = s }, 0) end
-    end
-    local all = true
-    for _, n in ipairs(needles) do
-      if not s:find(n, 1, true) then all = false end
-    end
-    if all then return end
-    rex.sleep(0.5)
-  until os.time() > deadline
-  error({ want = needles, screen = s }, 0)
-end
-
-local function run_body(name, a, sid)
-  if a.dir then sh({ "mkdir", "-p", a.dir }) end
-  local dir = sh({ "mktemp", "-d", (a.dir or "/tmp") .. "/dibs-ui.XXXXXX" })
+local function run(name, a)
+  -- Inside the checkout, not /tmp: agents already trust and may write here, so no permission prompts.
+  sh({ "mkdir", "-p", root .. "/.tmp" })
+  local dir = sh({ "mktemp", "-d", root .. "/.tmp/dibs-ui.XXXXXX" })
+  L.isolate(dir)
   -- "dibs" on PATH is this checkout, so CLI-driven panels test local code, not npm.
   sh({ "mkdir", dir .. "/bin" })
   local shim = assert(io.open(dir .. "/bin/dibs", "w"))
@@ -105,23 +65,10 @@ local function run_body(name, a, sid)
   sh({ dir .. "/bin/dibs", "create", "seed task alpha" }, { cwd = dir, env = env })
   os.remove(dir .. "/shim.log")
   if a.setup then a.setup(dir) end
-  if a.trust then sh({ "zsh", root .. "/packages/dibs/test/e2e/claude-trust.sh", "add", dir }) end
+  if a.trust then L.trust("add", dir) end
 
   -- rex do runs from the user's terminal, so its PATH is the interactive one.
-  local w, err = rex.session.new_window {
-    session_id = sid,
-    window_label = name,
-    layout = rex.layout.block {
-      flavor = TERM .. ".shell",
-      options = {
-        cwd = dir,
-        command = { "sh", "-c", 'export ROOT="$1" DIR="$2" PATH="$2/bin:$3" DIBS_HOME="$2/home"; ' .. a.cmd, "sh", root, dir, os.getenv("PATH") },
-        exit = { on_completion = false },
-      },
-    },
-  }
-  if err then error(err, 0) end
-  local b = w.block_ids[1]
+  local win, b = L.tab(name, dir, 'export ROOT="$1" DIR="$2" PATH="$2/bin:$3" DIBS_HOME="$2/home"; ' .. a.cmd, root, dir, os.getenv("PATH"))
 
   local step = "start"
   local ok, e = pcall(function()
@@ -144,10 +91,16 @@ local function run_body(name, a, sid)
       step = "live reload"
       sh({ dir .. "/bin/dibs", "create", "beta from another agent" }, { cwd = dir, env = env })
       expect(b, { "Project tasks (3 open)", "beta from another agent" }, 15)
+      -- Another agent completing a task (what ends a todo_wait) must reload the panel too.
+      step = "live completion"
+      local id = sh({ dir .. "/bin/dibs", "create", "gamma to complete" }, { cwd = dir, env = env }):match("task (%S+)")
+      expect(b, { "Project tasks (4 open)" }, 15)
+      sh({ dir .. "/bin/dibs", "complete", id }, { cwd = dir, env = env })
+      expect(b, { "Project tasks (3 open)" }, 15)
     end
   end)
-  rex.call("session.close_window", { session_id = sid, window_id = w.window_id })
-  if a.trust then rex.exec({ "zsh", root .. "/packages/dibs/test/e2e/claude-trust.sh", "remove", dir }) end
+  L.close(win)
+  if a.trust then pcall(L.trust, "remove", dir) end
   sh({ "rm", "-rf", dir })
   if ok then return { agent = name, ok = true } end
   if type(e) ~= "table" then e = { error = tostring(e) } end
@@ -155,34 +108,16 @@ local function run_body(name, a, sid)
   return e
 end
 
--- A fixed folder (a.dir) is shared between runs, so take a lock on it first.
-local function run(name, a, sid)
-  if a.dir then
-    rex.exec({ "mkdir", "-p", a.dir:match("^(.*)/[^/]+$") })
-    local r = rex.exec({ "mkdir", a.dir .. ".lock" })
-    if not r or not r.ok then error("another test:ui run holds " .. a.dir .. ".lock", 0) end
-  end
-  local ok, res = pcall(run_body, name, a, sid)
-  if a.dir then rex.exec({ "rmdir", a.dir .. ".lock" }) end
-  if not ok then error(res, 0) end
-  return res
-end
-
 local names = rex.args.agent and { rex.args.agent } or { "pi", "claude", "opencode" }
-local s, err = rex.call("session.create", { label = "dibs-ui-tests" })
-if err then error(err, 0) end
-SID = s.session_id
-rex.session.attach { session_id = SID }
 local results, failed = {}, false
 for _, n in ipairs(names) do
   local a = agents[n] or error("unknown agent: " .. n, 0)
-  local done, r = pcall(run, n, a, SID)
+  local done, r = pcall(run, n, a)
   if not done then r = { agent = n, ok = false, step = "setup", error = tostring(r) } end
   print((r.ok and "ok   " or "FAIL ") .. n .. (r.ok and "" or " at " .. r.step))
   failed = failed or not r.ok
   table.insert(results, r)
 end
-rex.call("session.destroy", { session_id = SID })
 if failed then
   print(rex.json.encode(results, { indent = true }))
   rex.stop(1)
