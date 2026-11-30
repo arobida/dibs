@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8
 
 - `dibs demo [--agents 1|3] [--dir path]`: sets up the "I ❤️‍🔥 DIBS" demo in a throwaway folder: four linked tasks, a `plan.md` and an ASCII-art guide, plus the prompt for one agent or three. `dibs init` offers it, and `init --demo` runs it without asking. The page ends with a Credits footer, one card per task naming the agent that completed it.
 - Task field `completed_by`: the agent that completed the task, in the same form as `created_by`. The CLI, MCP and Pi set it on `complete`, and todo.txt export carries it as `dibsdone:`.
