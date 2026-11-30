@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `dibs demo [--agents 1|3] [--dir path]`: sets up the "I ❤️‍🔥 DIBS" demo in a throwaway folder: four linked tasks, a `plan.md` and an ASCII-art guide, plus the prompt for one agent or three. `dibs init` offers it, and `init --demo` runs it without asking. The page ends with a Credits footer, one card per task naming the agent that completed it.
+- Task field `completed_by`: the agent that completed the task, in the same form as `created_by`. The CLI, MCP and Pi set it on `complete`, and todo.txt export carries it as `dibsdone:`.
+- The setup check now lists `todo_wait` among the tools an agent must find in its tool inventory.
+
 - `dibs wait <id...>`, MCP and Pi tool `todo_wait`: block until tasks complete (e.g. blockers) instead of polling `todo_list`. Returns completed tasks and any ids still open at the timeout; the CLI exits 2 if any are open.
 - MCP and Pi tool `todo_link_add`: writes a task's `dibs://` link into a Markdown file as a list item, at the end of a named heading's section or of the file. Agents no longer type `dibs://` URLs themselves, and the skill says not to.
 

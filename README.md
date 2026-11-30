@@ -62,7 +62,7 @@ The CLI finds the project by walking up from the current directory to the neares
 
 | Variable | Effect |
 |---|---|
-| `DIBS_AGENT` | Names the agent that creates a task (`created_by`) |
+| `DIBS_AGENT` | Names the agent that creates or completes a task (`created_by`, `completed_by`) |
 | `DIBS_USER` | Sets your GitHub user; otherwise `git config github.user` or `gh` supplies it |
 | `DIBS_TRUST=1` | Trusts the current directory |
 | `DIBS_SESSION` | Names the CLI claim owner (`cli:<id>`) and keys the temp store, which otherwise uses the current folder |
@@ -95,7 +95,7 @@ Existing skill files and conflicting configuration or server entries are preserv
 
 Saved storage is not rolled back when connection, agent setup, or verification fails; `init` exits 1 for those errors. Pending setup can exit 0. `init --json` emits one JSON document with nested `connection`, `agentSetup`, and `doctor` results plus pending instructions. JSON mode does not prompt; inspect these results rather than treating exit 0 as completed setup.
 
-Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, `todo_link_add`, and `todo_link_resolve`, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
+Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, `todo_link_add`, `todo_link_resolve`, and `todo_wait`, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
 
 Doctor warns when CLI ownership falls back to a shared name. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change the [claim semantics](#cli).
 
@@ -117,11 +117,12 @@ Each task is one JSON object per line:
 | `blocked_by` | Ids of tasks that must complete first; never synced to adapters |
 | `claimed_by` | Owner of a started task: `cli:<name>` for the CLI, `<session>:<pid>` for Pi and MCP; never synced or exported |
 | `created_by` | Agent name, or `@user` for a human |
+| `completed_by` | Agent name that completed the task, in the same form as `created_by` |
 | `human` | GitHub username of the human in the loop; `create` defaults it to you |
 
 `+projects`, `@contexts` and other `key:value` tags stay in `name`. The schema is `Task` in [`packages/dibs/src/core/todo.ts`](packages/dibs/src/core/todo.ts).
 
-Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) line, carrying the dibs fields as `dibsid:`, `dibsstart:`, `dibsdesc:`, `dibsparent:`, `dibsresult:`, `dibsby:`, `dibshuman:` and `dibsblocked:` tags. Import reads those tags back and skips `dibsid:`s already in the store. Export does not overwrite an existing file.
+Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) line, carrying the dibs fields as `dibsid:`, `dibsstart:`, `dibsdesc:`, `dibsparent:`, `dibsresult:`, `dibsby:`, `dibsdone:`, `dibshuman:` and `dibsblocked:` tags. Import reads those tags back and skips `dibsid:`s already in the store. Export does not overwrite an existing file.
 
 ## Storage
 

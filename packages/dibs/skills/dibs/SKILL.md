@@ -23,7 +23,7 @@ For enabled Things, use `dibs init --connect` after consent. Have the user enter
 
 Init runs doctor automatically. Use `dibs doctor --json` for standalone read-only checks without commands, external contacts, locks, or writes. Init errors leave saved state intact; pending setup can exit 0, so inspect `connection`, `agentSetup`, `doctor`, and their instructions in `init --json` output.
 
-After reload/restart, inspect your tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, `todo_link_add`, and `todo_link_resolve` without invoking task tools or syncing. Report missing tools as unverified setup. Configuration evidence and installed packages do not prove tools loaded in this session. See the [setup reference](https://github.com/arobida/dibs#init-and-doctor).
+After reload/restart, inspect your tool inventory for `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link`, `todo_link_add`, `todo_link_resolve`, and `todo_wait` without invoking task tools or syncing. Report missing tools as unverified setup. Configuration evidence and installed packages do not prove tools loaded in this session. See the [setup reference](https://github.com/arobida/dibs#init-and-doctor).
 
 ## Commands
 
