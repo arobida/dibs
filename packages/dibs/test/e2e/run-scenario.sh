@@ -3,6 +3,7 @@
 # Starting agents, sending prompts and teardown are in scenario.lua (they drive Rex).
 set -euo pipefail; setopt null_glob
 cmd=${1:?usage: run-scenario.sh setup|watch|collect|link N}; N=${2:?scenario name}; shift 2
+HERE=${0:A:h}
 ROOT=${DIBS_E2E_ROOT:-${0:A:h:h:h:h:h}/.tmp/e2e}/$N
 W=$ROOT/work E=$ROOT/evidence
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -41,10 +42,11 @@ setup)
   printf 'export DIBS_TRUST=1 DIBS_HOME=%s\nexport PATH=%s/bin:$PATH\n' $ROOT/home $ROOT > $ROOT/env.sh
   mk() { DIBS_SESSION=orchestrator pdibs create "$@" | sed -E 's/^Created task ([^ ]+).*/\1/'; }
   if [[ $N == s7 ]]; then  # demo: parent, children, blockers, links, wait
-    p=$(mk "$N: demo page saying I ❤️‍🔥 dibs" --description "Parent of the demo tasks; done when demo.html opens")
-    a=$(mk "$N: write art.txt: a big ASCII-art banner reading 'I <3 dibs', letters drawn with # characters, at most 80 columns" --parent $p)
-    c=$(mk "$N: write style.css: dark page, centered, monospace pre with a fiery orange-to-red gradient on the text" --parent $p)
-    b=$(mk "$N: build demo.html: title 'I ❤️‍🔥 dibs', the ❤️‍🔥 emoji large on top, art.txt pasted inside a <pre>, linked to style.css" --parent $p --blocked-by $a,$c)
+    p=$(mk "$N: demo page saying I ❤️‍🔥 DIBS" --description "Parent of the demo tasks; done when demo.html opens")
+    cp $HERE/demo-ascii-guide.md $W/ascii-guide.md
+    a=$(mk "$N: write art.txt: the ASCII-art words I and DIBS" --description "Follow ascii-guide.md exactly: copy its glyphs, build the two blocks as it says, and run its checks before saving." --parent $p)
+    c=$(mk "$N: write style.css: dark fiery page with a huge beating heart" --description "Dark background. A .banner class: a flex row, centered on the page both ways, items vertically centered, gap 3rem. The two words are monospace <pre> blocks with an orange-to-red gradient on their text. A .heart class: font-size 12rem, line-height 1, display inline-block, transform-origin center, running @keyframes heartbeat (scale 1 -> 1.3 -> 1 -> 1.15 -> 1, about 1.2 s, infinite). Under prefers-reduced-motion: reduce, turn the animation off." --parent $p)
+    b=$(mk "$N: build demo.html: the I ❤️‍🔥 DIBS page" --description "Title 'I ❤️‍🔥 DIBS'. One <div class=\"banner\" role=\"img\" aria-label=\"I love DIBS\"> holding, in this order: a <pre> with block 1 of art.txt (the I), <span class=\"heart\" aria-hidden=\"true\">❤️‍🔥</span> in the middle, and a <pre> with block 2 of art.txt (DIBS). Copy both blocks unchanged. Link style.css." --parent $p --blocked-by $a,$c)
     printf '# Demo plan\n\n## Next\n\n## Done\n' > $W/plan.md
     # Links go in with the same code as todo_link_add, never typed by hand.
     for t in $a $c; do linkadd $t plan.md Next; done
@@ -100,7 +102,10 @@ collect)
   fi
   if [[ $N == s7 ]]; then
     cp $W/{demo.html,art.txt,style.css} $E/ 2>/dev/null || true
-    ok 'grep -q "dibs" $W/demo.html && grep -q "<pre" $W/demo.html && grep -q "style.css" $W/demo.html' "demo.html has the art in a <pre> and links style.css"
+    ok 'grep -qi "dibs" $W/demo.html && grep -q "<pre" $W/demo.html && grep -q "style.css" $W/demo.html' "demo.html has the art in a <pre> and links style.css"
+    ok 'diff <(sed "s/ *$//" $W/art.txt) $HERE/demo-banner.txt >/dev/null' "art.txt matches the guide exactly (demo-banner.txt)"
+    ok 'grep -q "@keyframes" $W/style.css && grep -q "class=\"heart\"" $W/demo.html && grep -qE "font-size: *(1[0-9]|[2-9][0-9])rem" $W/style.css' "the heart is huge and beats (12rem .heart with @keyframes)"
+    ok 'tr -d "\n" < $W/demo.html | grep -qE "<pre[^>]*>#####.*class=\"heart\".*<pre[^>]*>####" ' "the heart sits between I and DIBS"
     ok 'grep -qE "tool todo_wait " $E/*-tools.log /dev/null' "todo_wait used to wait for the art and style"
     ok '[[ $(pdibs --json list | jq "[.[]|select(.name|startswith(\"s7:\"))|select(.completed)]|length") -ge 4 ]]' "art, style, page and parent tasks completed"
     [[ -f $W/demo.html ]] && open $W/demo.html  # the payoff: show the page
