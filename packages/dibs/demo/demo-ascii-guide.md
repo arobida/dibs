@@ -59,8 +59,17 @@ Every glyph is 5 rows tall. Each row of a glyph has the same width, padded with 
 
 - `art.txt` has 11 lines: 5 rows, 1 empty line, 5 rows.
 - In block 2, every row is 26 characters wide before trimming: 5 + 2 + 5 + 2 + 5 + 2 + 5.
-- Block 2's row 1 is `####   #####  ####    ####`, and its row 3 is `#   #    #    ####    ###`.
+- Block 2 must read exactly like this, row for row (the bottom row of its `I` is a full `#####`, like the top):
+
+```text
+####   #####  ####    ####
+#   #    #    #   #  #
+#   #    #    ####    ###
+#   #    #    #   #      #
+####   #####  ####   ####
+```
+
 - Use only `#` and spaces. No tabs, no other characters.
-- After saving, run `awk 'NR>6 { printf "%d ", length } END { print "" }' art.txt`. With trailing spaces dropped it must print `26 22 25 26 25`. If any number differs, that row is missing or has extra spaces: rebuild it from the glyphs and check again.
+- After saving, run `awk 'NR>6 { printf "%d ", length } END { print "" }' art.txt`. With trailing spaces dropped it must print `26 22 25 26 25`. If any number differs, or any row differs from the block above, rebuild that row from the glyphs and check again.
 
 Write the two blocks to `art.txt`, and nothing else.
