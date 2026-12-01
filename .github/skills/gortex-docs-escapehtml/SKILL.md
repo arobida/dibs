@@ -1,11 +1,11 @@
 ---
 name: gortex-docs-escapehtml
-description: "Work in the docs · escapeHtml area — 43 symbols across 1 files (97% cohesion)"
+description: "Work in the docs · escapeHtml area — 41 symbols across 1 files (98% cohesion)"
 ---
 
 # docs · escapeHtml
 
-43 symbols | 1 files | 97% cohesion
+41 symbols | 1 files | 98% cohesion
 
 ## When to Use
 
@@ -16,7 +16,7 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `docs/tag_pub_improvements.html` | shortenPath, parseSkillBlock, renderer.image, formatReadLineRange, renderEntry, ... |
+| `docs/tag_pub_improvements.html` | truncate, renderer.image, formatToolCall, str, parseInline, ... |
 
 ## Entry Points
 
@@ -27,7 +27,7 @@ Use this skill when working on files in:
 
 ## Connected Communities
 
-- **docs · get** (4 cross-edges)
+- **docs +1 dirs · get** (3 cross-edges)
 - **docs · Re** (1 cross-edges)
 
 ## How to Explore

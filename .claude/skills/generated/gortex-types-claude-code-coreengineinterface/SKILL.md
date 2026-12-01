@@ -1,11 +1,11 @@
 ---
 name: gortex-types-claude-code-coreengineinterface
-description: "Work in the types/claude-code · CoreEngineInterface area — 335 symbols across 1 files (92% cohesion)"
+description: "Work in the types/claude-code · CoreEngineInterface area — 342 symbols across 1 files (93% cohesion)"
 ---
 
 # types/claude-code · CoreEngineInterface
 
-335 symbols | 1 files | 92% cohesion
+342 symbols | 1 files | 93% cohesion
 
 ## When to Use
 
@@ -16,12 +16,12 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | PromptEditResult, ThemeColors, WasmCompileInput, AgentLimits, RenderPropsOf, ... |
+| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | PressedLink, TurnCompleteReason, ModelCompleteOptions, EngineEventOf, UiBlitArgs, ... |
 
 ## How to Explore
 
 ```
-analyze(operation:"communities", id:"community-89")
+analyze(operation:"communities", id:"community-97")
 explore(operation:"context", task:"understand types/claude-code · CoreEngineInterface", format:"gcx")
 ```
 

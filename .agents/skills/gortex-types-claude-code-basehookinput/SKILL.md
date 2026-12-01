@@ -16,12 +16,12 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | ConfigChangeHookInput, SubagentStartHookInput, PostModelSwitchHookInput, PostToolUseHookInput, TeammateIdleHookInput, ... |
+| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | PermissionUpdateDestination, SessionEndHookInput, HookInput, NotificationHookInput, BackgroundTaskSummary, ... |
 
 ## How to Explore
 
 ```
-analyze(operation:"communities", id:"community-92")
+analyze(operation:"communities", id:"community-104")
 explore(operation:"context", task:"understand types/claude-code · BaseHookInput", format:"gcx")
 ```
 

@@ -1,11 +1,11 @@
 ---
 name: gortex-types-claude-code-eventname
-description: "Work in the types/claude-code · EventName area — 73 symbols across 1 files (90% cohesion)"
+description: "Work in the types/claude-code · EventName area — 72 symbols across 1 files (90% cohesion)"
 ---
 
 # types/claude-code · EventName
 
-73 symbols | 1 files | 90% cohesion
+72 symbols | 1 files | 90% cohesion
 
 ## When to Use
 
@@ -16,12 +16,12 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | StreamNext, Origin, MatchedHook, Hook, EventName, ... |
+| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | Tier, Glob, EngineInterface, TraceOutcome, ResultOf, ... |
 
 ## How to Explore
 
 ```
-analyze(operation:"communities", id:"community-87")
+analyze(operation:"communities", id:"community-95")
 explore(operation:"context", task:"understand types/claude-code · EventName", format:"gcx")
 ```
 

@@ -4,3 +4,4 @@
 {"local":"5590903a-7a50-4d94-8c58-dbbaff76e2e0","remote":"7pxoCqsJZL5AvTrry2xgPq","base":{"id":"5590903a-7a50-4d94-8c58-dbbaff76e2e0","name":"Check completion flow","completed":true,"started_at":"2026-11-12T09:52:11.931Z","result":"done"}}
 {"local":"b3c4422d-6fe6-4fdb-b9f9-e251840b6e74","remote":"FPpjwdJNHXv6Ug9nGYNGzA","base":{"id":"b3c4422d-6fe6-4fdb-b9f9-e251840b6e74","name":"Things sync renamed","completed":true,"started_at":null,"description":"edited in pi","result":"ok"}}
 {"local":"37e6d144-994d-4e95-addd-f080ff00e3cf","remote":"2ypkeRGVuXD7xYZexpfMD5","base":{"id":"37e6d144-994d-4e95-addd-f080ff00e3cf","name":"Trigger sync","completed":false,"started_at":null}}
+{"local":"3ba73374-aca5-4402-a254-773110a4f30d","remote":"GF73zmtHWJirydSeu6AJyx","base":{"id":"3ba73374-aca5-4402-a254-773110a4f30d","name":"Hello World","completed":false,"started_at":null}}

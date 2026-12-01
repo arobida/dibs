@@ -1,11 +1,11 @@
 ---
 name: gortex-dibs-initconnection
-description: "Work in the dibs · initConnection area — 25 symbols across 5 files (85% cohesion)"
+description: "Work in the dibs · initConnection area — 33 symbols across 5 files (84% cohesion)"
 ---
 
 # dibs · initConnection
 
-25 symbols | 5 files | 85% cohesion
+33 symbols | 5 files | 84% cohesion
 
 ## When to Use
 
@@ -22,21 +22,21 @@ Use this skill when working on files in:
 |------|---------|
 | `packages/dibs/src/cli/index.ts` | connection.trusted |
 | `packages/dibs/src/core/adapters/sync-all.ts` | things |
-| `packages/dibs/src/core/adapters/things/index.ts` | ctx, thingsAdapter, open, project, read |
-| `packages/dibs/src/core/init-connection.ts` | ctx, s, pending, pending, ConnectionResult, ... |
-| `packages/dibs/test/init-connection.test.ts` | result.confirm, enabled, confirm, promptToken |
+| `packages/dibs/src/core/adapters/things/index.ts` | tokenFile, open, v, saveThingsToken, thingsAdapter, ... |
+| `packages/dibs/src/core/init-connection.ts` | s, credential, answer, credential, initConnection, ... |
+| `packages/dibs/test/init-connection.test.ts` | confirm, result.confirm, promptToken, enabled |
 
 ## Connected Communities
 
-- **src/core +5 dirs** (3 cross-edges)
-- **src/core +3 dirs** (1 cross-edges)
-- **dibs/test +4 dirs** (1 cross-edges)
-- **. +1 dirs · create** (1 cross-edges)
+- **src/core +4 dirs** (4 cross-edges)
+- **src/core +2 dirs · parseTodo** (1 cross-edges)
+- **src/core +2 dirs · addLink** (1 cross-edges)
+- **dibs/test +2 dirs** (1 cross-edges)
 
 ## How to Explore
 
 ```
-analyze(operation:"communities", id:"community-17")
+analyze(operation:"communities", id:"community-18")
 explore(operation:"context", task:"understand dibs · initConnection", format:"gcx")
 ```
 

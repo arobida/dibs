@@ -16,7 +16,7 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `docs/tag_pub_improvements.html` | Ke.grmr_diff, initHighlightingOnLoad, p, Z, f, ... |
+| `docs/tag_pub_improvements.html` | Ke.grmr_xml, w, keyword.when, s, C.END_SAME_AS_BEGIN, ... |
 
 ## Entry Points
 
@@ -28,8 +28,8 @@ Use this skill when working on files in:
 
 ## Connected Communities
 
+- **docs +1 dirs · get** (2 cross-edges)
 - **docs · Ot** (2 cross-edges)
-- **docs · get** (2 cross-edges)
 - **docs +1 dirs · PluginState** (1 cross-edges)
 
 ## How to Explore

@@ -16,12 +16,12 @@ Use this skill when working on files in:
 
 | File | Symbols |
 |------|---------|
-| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | Element, LinkProps, ProgressProps, MarkdownProps, SelectProps, ... |
+| `plugins/claude-code/.claude-plugin/types/claude-code/index.d.ts` | RenderChildren, RasterProps, RenderNode, BoxHoverProps, Space, ... |
 
 ## How to Explore
 
 ```
-analyze(operation:"communities", id:"community-79")
+analyze(operation:"communities", id:"community-89")
 explore(operation:"context", task:"understand types/claude-code · Elements", format:"gcx")
 ```
 
