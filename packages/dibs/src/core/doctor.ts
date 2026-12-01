@@ -22,7 +22,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 	const checks: DoctorCheck[] = agentChecks(projectRoot(ctx.cwd), agent);
 	const add = (name: string, status: DoctorCheck["status"], message: string) => checks.push({ name, status, message });
 	const report: DoctorReport = { ok: true, checks, identity: { creator: agentName(), owner: `cli:${process.env.DIBS_SESSION ?? agentName()}`, source: process.env.DIBS_SESSION !== undefined ? "DIBS_SESSION" : "shared fallback" } };
-	add("node", Number(process.versions.node.split(".")[0]) >= 26 ? "pass" : "error", `Node ${process.versions.node}; requires Node >=26`);
+	add("node", Number(process.versions.node.split(".")[0]) >= 20 ? "pass" : "error", `Node ${process.versions.node}; requires Node >=20`);
 	if (report.identity.source === "shared fallback") add("identity", "warn", "CLI owner uses a shared fallback; set DIBS_SESSION for a distinct owner.");
 	try {
 		const s = settings(ctx, global);

@@ -1,12 +1,13 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ask } from "./util.ts";
 import { addLink, initStore, settings, storeFile } from "./store.ts";
 import { runFile } from "./tasks.ts";
 import type { Ctx } from "./ctx.ts";
 
-const guide = join(import.meta.dirname, "../../demo/demo-ascii-guide.md");
+const guide = join(dirname(fileURLToPath(import.meta.url)), "../../demo/demo-ascii-guide.md");
 const open = "open demo.html in the default browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows)";
 export type DemoResult = { dir: string; ids: { A: string; B: string; C: string; P: string }; prompts: Record<string, string> };
 

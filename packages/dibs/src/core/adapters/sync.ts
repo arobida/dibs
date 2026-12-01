@@ -56,7 +56,7 @@ export async function sync(file: string, base: string, adapter: Adapter, human?:
 	}
 	for (const r of [...remote].sort((a, b) => depth(a, byRemote) - depth(b, byRemote))) {
 		if (toLocal.has(r.id)) continue;
-		const t = norm({ ...r, id: crypto.randomUUID(), parent: r.parent && toLocal.get(r.parent) });
+		const t = norm({ ...r, id: randomUUID(), parent: r.parent && toLocal.get(r.parent) });
 		const saved = await put(human === undefined ? t : { ...t, human }); // pulled tasks join the filtered set
 		toRemote.set(t.id, r.id); toLocal.set(r.id, t.id);
 		links.push({ local: t.id, remote: r.id, base: saved });

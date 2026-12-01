@@ -241,7 +241,7 @@ export function resolveLink(url: string): string {
 	const p = readJsonl(registryFile(), toProject).find((r) => r.id === m[1]);
 	if (!p) throw new Error(`Unknown project: ${m[1]}`);
 	const local = localDir(p.path);
-	if (!existsSync(p.path) || readConfig(local).id !== p.id) throw new Error(`Project ${p.id} is no longer at ${p.path}; open pi in its new location to update the registry`);
+	if (!existsSync(p.path) || readConfig(local).id !== p.id) throw new Error(`Project ${p.id} is no longer at ${p.path}; run dibs in its new location to update the registry`);
 	const t = findTask(join(p.scope === "global" ? globalDir(p) : local, "todos", `${p.name}.todos.jsonl`), m[2]);
 	return `${t.name}\nState: ${t.completed ? "completed" : t.started_at ? "started" : "open"}\nResult: ${t.result ?? ""}`;
 }
