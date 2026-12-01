@@ -4,18 +4,18 @@
  * @module
  */
 import { doctor, doctorText } from "../core/doctor.ts";
-import { agentSetupInstruction, detectAgent } from "../core/agent-verification.ts";
+import { agentChecks, agentHosts, agentSetupInstruction, detectAgent } from "../core/agent-verification.ts";
 import { initAgent } from "../core/init-agent.ts";
 import { initConnection } from "../core/init-connection.ts";
 import { initAdapter } from "../core/init-adapter.ts";
 import { demo, demoText, offerDemo } from "../core/demo.ts";
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkName } from "../core/todo.ts";
 import { home } from "../core/util.ts";
-import { findRoot, initStore, link, migrate, projectRoot, resolveLink, setScope, settings, storeFile } from "../core/store.ts";
+import { findRoot, initStore, link, migrate, projectRoot, resolveLink, setScope, settings, storeFile, version } from "../core/store.ts";
 import { mergeDexTasks, readDexTasks } from "../core/imports/dex.ts";
 import { agentName, ghUser } from "../core/identity.ts";
 import { runFile, waitTasks } from "../core/tasks.ts";
@@ -28,7 +28,8 @@ const usage = `usage: dibs [--global] [--json] [--agent pi|claude-code|codex|ope
   create <name> [--description d] [--parent id] [--blocked-by a,b] [--human u]
   start <id> [--force] | complete <id> [--result r] [--force]
   edit <id> [--name n] [--description d] [--blocked-by a,b] [--human u ("" clears)]
-  init [--from dex] [--adapter things|none] [--connect] [--install-agent] [--demo]   initialize an empty project store or copy Dex tasks once
+  init [-y|--yes] [--from dex] [--adapter things|none] [--connect] [--install-agent] [--demo]   initialize an empty project store or copy Dex tasks once
+  setup [pi|claude-code|codex|opencode|cursor] [--list]   list or configure a coding agent integration
   import <file> | export [file]
   demo [--agents 1|3] [--dir path]   set up the I ❤️‍🔥 DIBS demo in a throwaway folder
   doctor                    verify installation without writes or external contacts
@@ -38,6 +39,7 @@ const usage = `usage: dibs [--global] [--json] [--agent pi|claude-code|codex|ope
   wait <id...> [--timeout s]   block until tasks complete (exit 2 if still open)
   mcp                       serve the task tools over MCP (stdio)
   scope project|global | migrate .dibs|.agents/dibs
+  -v, --version | -h, --help
 env: DIBS_AGENT names the creator; DIBS_USER sets your GitHub user; DIBS_TRUST=1 trusts cwd; DIBS_SESSION overrides the session id`;
 
 const cwd = process.cwd();
@@ -56,10 +58,37 @@ const cliClaim = `cli:${process.env.DIBS_SESSION ?? agentName()}`;
 try {
 	const { values: v, positionals: [cmd, arg, ...rest] } = parseArgs({
 		allowPositionals: true,
-		options: { "install-agent": { type: "boolean" }, demo: { type: "boolean" }, agents: { type: "string" }, dir: { type: "string" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" } },
+		options: { "install-agent": { type: "boolean" }, yes: { type: "boolean", short: "y" }, list: { type: "boolean" }, demo: { type: "boolean" }, agents: { type: "string" }, dir: { type: "string" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" } },
 	});
+	if (v.version) { console.log(version); process.exit(0); }
 	if (v.help || !cmd) { console.log(usage); process.exit(0); }
 	const agent = detectAgent(v.agent);
+	if (cmd === "setup") {
+		if (v.list || (!arg && !v.agent)) {
+			const root = projectRoot(ctx.cwd);
+			const rows = agentHosts.map((host) => {
+				const checks = agentChecks(root, host).filter((c) => c.name === "agent-config");
+				const configured = checks.some((c) => /(?:present:|configured in)/.test(c.message));
+				return { agent: host, configured, checks };
+			});
+			if (v.json) console.log(JSON.stringify({ agents: rows }));
+			else {
+				for (const r of rows) console.log(`${r.configured ? "[configured]" : "[not set up]"} ${r.agent}  (dibs setup ${r.agent})`);
+			}
+			process.exit(0);
+		}
+		const target = detectAgent(arg ?? v.agent);
+		const file = initStore(ctx, !!v.global);
+		const agentSetup = await initAgent({ ...ctx, cwd: projectRoot(ctx.cwd) }, target, { consent: true, interactive: false });
+		const verification = doctor({ ...ctx, trusted: () => true }, !!v.global, target);
+		if (v.json) console.log(JSON.stringify({ file, agent: target, agentSetup, doctor: verification }));
+		else {
+			console.log(agentSetup.message);
+			if (agentSetup.changedPaths.length) console.log(`Files: ${agentSetup.changedPaths.join(", ")}`);
+			console.log(doctorText(verification));
+		}
+		process.exit(verification.ok && agentSetup.status !== "error" ? 0 : 1);
+	}
 	if (cmd === "init") {
 		if (v.from !== undefined && v.from !== "dex") throw new Error("Unsupported init source; use --from=dex");
 		if (v.adapter !== undefined && v.adapter !== "things" && v.adapter !== "none") throw new Error("Unsupported init adapter; use --adapter things or --adapter none");
@@ -68,10 +97,12 @@ try {
 		const imported = fromDex ? await readDexTasks(ctx) : [];
 		const file = initStore(ctx, !!v.global);
 		const added = fromDex ? await mergeDexTasks(file, imported, settings({ ...ctx, trusted: () => true }, !!v.global).base) : 0;
-		const adapter = await initAdapter(settings({ ...ctx, trusted: () => true }, !!v.global), v.adapter, !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY);
-		const connection = await initConnection(ctx, settings({ ...ctx, trusted: () => true }, !!v.global), { consent: v.adapter === "things" || !!v.connect, interactive: !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY });
-		const agentSetup = await initAgent({ ...ctx, cwd: projectRoot(ctx.cwd) }, agent, { consent: !!v["install-agent"], interactive: !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY });
-		const demoRun = await offerDemo({ consent: !!v.demo, interactive: !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY });
+		const interactive = !v.yes && !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY;
+		const adapterChoice = v.adapter ?? (v.yes && settings({ ...ctx, trusted: () => true }, !!v.global).adapters.things?.sync === undefined ? "none" : undefined);
+		const adapter = await initAdapter(settings({ ...ctx, trusted: () => true }, !!v.global), adapterChoice, interactive);
+		const connection = await initConnection(ctx, settings({ ...ctx, trusted: () => true }, !!v.global), { consent: v.adapter === "things" || !!v.connect, interactive });
+		const agentSetup = await initAgent({ ...ctx, cwd: projectRoot(ctx.cwd) }, agent, { consent: !!v["install-agent"], interactive });
+		const demoRun = await offerDemo({ consent: !!v.demo, interactive });
 		const verification = doctor({ ...ctx, trusted: () => true }, !!v.global, agent);
 		const agentInstruction = agentSetupInstruction(agent);
 		if (v.json) console.log(JSON.stringify({ file, ...(fromDex ? { imported: added } : {}), ...adapter, connection, agentSetup, agentInstruction, ...(demoRun ? { demo: demoRun } : {}), doctor: verification, ...(!verification.ok ? { verificationError: "Storage initialization completed but verification failed; saved state was not rolled back." } : {}) }));

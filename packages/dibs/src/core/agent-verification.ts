@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { DoctorCheck } from "./doctor.ts";
+import { parseJsonc } from "./store.ts";
 
-export type AgentHost = "pi" | "claude-code" | "codex" | "opencode" | "cursor";
-const known = (value: string | undefined): value is AgentHost => ["pi", "claude-code", "codex", "opencode", "cursor"].includes(value ?? "");
+export const agentHosts = ["pi", "claude-code", "codex", "opencode", "cursor"] as const;
+export type AgentHost = (typeof agentHosts)[number];
+const known = (value: string | undefined): value is AgentHost => (agentHosts as readonly string[]).includes(value ?? "");
 export function detectAgent(override?: string): AgentHost | undefined {
 	if (override !== undefined) {
 		if (!known(override)) throw new Error("Unsupported agent; use --agent pi|claude-code|codex|opencode|cursor");
@@ -18,8 +20,20 @@ export function detectAgent(override?: string): AgentHost | undefined {
 
 export function agentSetupInstruction(agent?: AgentHost): string {
 	const consent = "Ask for user consent before installing or changing agent configuration. ";
-	if (agent) return `${consent}Run dibs init --agent ${agent} --install-agent after consent, then ${agent === "pi" ? "/reload in Pi" : `restart ${agent}`}. Commands/configuration do not prove runtime tool registration.`;
-	return "Ask for user consent first, then select --agent pi|claude-code|codex|opencode|cursor and run dibs init --agent <host> --install-agent.";
+	if (agent) return `${consent}Run dibs init --agent ${agent} --install-agent (or dibs setup ${agent}) after consent, then ${agent === "pi" ? "/reload in Pi" : `restart ${agent}`}. Commands/configuration do not prove runtime tool registration.`;
+	return "Ask for user consent first, then select --agent pi|claude-code|codex|opencode|cursor and run dibs init --agent <host> --install-agent (or dibs setup <host>).";
+}
+
+export function isDibsMcpCommand(command: unknown): boolean {
+	if (!Array.isArray(command) || !command.length || command.some((x) => typeof x !== "string" || !x)) return false;
+	const bin = basename(command[0]).replace(/\.(?:cmd|exe)$/i, "").toLowerCase();
+	const rest = command.slice(1);
+	if (bin === "dibs") return rest.length === 1 && rest[0] === "mcp";
+	if (["npx", "bunx", "pnpx", "nubx"].includes(bin)) {
+		const args = rest.filter((x) => x !== "-y" && x !== "--yes" && x !== "--");
+		return args.length === 2 && /^@dibs\.ai\/dibs(?:@[^\s]+)?$/.test(args[0]) && args[1] === "mcp";
+	}
+	return false;
 }
 
 // Only bounded, documented locations are inspected; configuration never proves runtime registration.
@@ -27,9 +41,15 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 	const checks: DoctorCheck[] = [];
 	const add = (status: DoctorCheck["status"], message: string) => checks.push({ name: "agent-config", status, message });
 	const readJson = (path: string): any => {
-		try { return JSON.parse(readFileSync(path, "utf8")); }
+		let text: string;
+		try { text = readFileSync(path, "utf8"); }
 		catch (error: any) {
 			if (error.code !== "ENOENT") add("warn", `Agent configuration unreadable or invalid: ${path}`);
+			return undefined;
+		}
+		try { return parseJsonc(text, path); }
+		catch {
+			add("warn", `Agent configuration unreadable or invalid: ${path}`);
 			return undefined;
 		}
 	};
@@ -69,14 +89,41 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 				add("pass", `dibs skill file present: ${path}; contents and runtime loading not verified.`);
 			} catch (error: any) { if (error.code !== "ENOENT") add("warn", `Skill unreadable: ${path}`); }
 		}
-		const configs = agent === "claude-code" ? [join(cwd, ".mcp.json")] : agent === "cursor" ? [join(cwd, ".cursor/mcp.json"), join(homedir(), ".cursor/mcp.json")] : agent === "opencode" ? [join(cwd, "opencode.json"), join(homedir(), ".config/opencode/opencode.json")] : [];
+		if (agent === "codex") {
+			const codexConfig = join(process.env.CODEX_HOME || join(homedir(), ".codex"), "config.toml");
+			try {
+				const text = readFileSync(codexConfig, "utf8");
+				if (/^\s*\[mcp_servers\.dibs\]\s*(?:#.*)?$/m.test(text)) {
+					evidence = true;
+					add("pass", `dibs MCP declaration present: ${codexConfig}; enabled state, installed package and live tools not verified.`);
+				}
+			} catch (error: any) { if (error.code !== "ENOENT") add("warn", `Agent configuration unreadable or invalid: ${codexConfig}`); }
+		}
+		const configs = agent === "claude-code" ? [join(cwd, ".mcp.json"), join(homedir(), ".claude.json")] : agent === "cursor" ? [join(cwd, ".cursor/mcp.json"), join(homedir(), ".cursor/mcp.json")] : agent === "opencode" ? [join(cwd, "opencode.json"), join(homedir(), ".config/opencode/opencode.json")] : [];
 		for (const path of configs) {
 			const config = readJson(path);
 			const server = agent === "opencode" ? config?.mcp?.dibs : config?.mcpServers?.dibs;
 			const command = agent === "opencode" ? server?.command : [server?.command, ...(Array.isArray(server?.args) ? server.args : [])];
-			if (Array.isArray(command) && command[0] === "npx" && command.slice(1).filter((x: unknown) => x !== "-y").join(" ") === "@dibs.ai/dibs mcp") {
+			if (isDibsMcpCommand(command)) {
 				evidence = true;
 				add(server?.enabled === false || server?.disabled === true ? "warn" : "pass", `dibs MCP declaration present: ${path}; enabled state, installed package and live tools not verified.`);
+			}
+		}
+		if (agent === "opencode") {
+			for (const path of [join(cwd, "cli.json"), join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode/cli.json")]) {
+				const config = readJson(path);
+				if (!Array.isArray(config?.plugins)) continue;
+				for (const entry of config.plugins) {
+					if (typeof entry !== "string") continue;
+					let matches = /^@dibs\.ai\/opencode(?:@[^\s]+)?$/.test(entry);
+					if (!matches && /^(?:\/|\.\.?\/|~\/)/.test(entry)) {
+						const local = entry.startsWith("~/") ? join(homedir(), entry.slice(2)) : resolve(dirname(path), entry);
+						matches = readJson(join(local, "package.json"))?.name === "@dibs.ai/opencode";
+					}
+					if (!matches) continue;
+					evidence = true;
+					add("pass", `opencode dibs TUI plugin configured in ${path}; installation and runtime loading not verified.`);
+				}
 			}
 		}
 	}
