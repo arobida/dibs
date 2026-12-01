@@ -3,6 +3,7 @@
 import $ from "dax";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
+import { hasChangelogVersion, isStableVersion } from "./changelog.ts";
 
 const dirs = ["packages/dibs", "plugins/pi", "plugins/opencode"];
 if ((await $`git status --porcelain`.text()).trim()) throw new Error("commit or stash your changes first");
@@ -15,6 +16,11 @@ const market = JSON.parse(await readFile(".claude-plugin/marketplace.json", "utf
 for (const plugin of market.plugins ?? []) {
 	if (plugin.version !== version) throw new Error(`.claude-plugin/marketplace.json plugin ${plugin.name} version ${plugin.version} does not match ${version}`);
 }
+const stable = isStableVersion(version);
+if (stable) {
+	const changelog = await readFile("CHANGELOG.md", "utf8").catch(() => "");
+	if (!hasChangelogVersion(changelog, version)) throw new Error(`CHANGELOG.md does not contain a section for ${version}`);
+}
 const tag = `v${version}`;
 const head = (await $`git rev-parse HEAD`.text()).trim();
 const tagCommit = (await $`git rev-list -n 1 ${tag}`.noThrow().text()).trim();
@@ -22,7 +28,6 @@ if (tagCommit !== head) throw new Error(`${tag} does not point to HEAD`);
 const localTag = (await $`git rev-parse ${`refs/tags/${tag}`}`.text()).trim();
 const remoteTag = (await $`git ls-remote --tags origin ${`refs/tags/${tag}`}`.text()).trim().split(/\s+/)[0];
 if (localTag !== remoteTag) throw new Error(`${tag} is not pushed to origin or differs from the remote tag`);
-const stable = !version.includes("-");
 if (stable && head !== (await $`git ls-remote origin refs/heads/main`.text()).trim().split(/\s+/)[0]) throw new Error(`stable ${tag} must be the tip of origin/main`);
 const distTag = stable ? "latest" : "dev";
 
