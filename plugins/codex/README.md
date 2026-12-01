@@ -1,16 +1,24 @@
 # dibs for Codex CLI
 
-Requires Node 26+; the CLI runs as `npx -y @dibs.ai/dibs`.
+Requires Node 20+. The MCP server runs `dibs mcp` if installed globally, or `npx -y @dibs.ai/dibs@latest mcp`.
 
 ## Install
+
+Run from your project root:
+
+```sh
+npx -y @dibs.ai/dibs@latest setup codex
+```
+
+If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup codex`. Setup writes `.agents/skills/dibs/SKILL.md` in the project and adds the `dibs` MCP server via `codex mcp add`. Restart Codex to load the skill and MCP tools. Codex invokes the skill implicitly, or you can run `$dibs`.
+
+To install from a local checkout instead:
 
 ```sh
 nub run build:agent codex
 mkdir -p ~/.agents/skills
 cp -R dist/codex/skills/dibs ~/.agents/skills/   # or: ln -s "$PWD/dist/codex/skills/dibs" ~/.agents/skills/dibs
 ```
-
-To install per repo, copy the skill to `<repo>/.agents/skills/dibs`. Restart Codex, which then lists the skill as `dibs`. Codex invokes it implicitly, or you can run `$dibs`.
 
 ## Plugin
 
@@ -20,11 +28,13 @@ Docs: https://developers.openai.com/codex/skills, https://developers.openai.com/
 
 ## Tools (MCP)
 
-The MCP server runs the CLI through `npx -y`. Add this to `~/.codex/config.toml`:
+To configure the MCP server manually, add this to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.dibs]
 command = "npx"
-args = ["-y", "@dibs.ai/dibs", "mcp"]
+args = ["-y", "@dibs.ai/dibs@latest", "mcp"]
 env = { DIBS_TRUST = "1" }  # Codex does not pass your shell env. Omit it if the project has a .dibs folder
 ```
+
+If `@dibs.ai/dibs` is installed globally, use `command = "dibs"` and `args = ["mcp"]`.

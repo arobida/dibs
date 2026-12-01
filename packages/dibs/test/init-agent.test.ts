@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { initAgent } from "../src/core/init-agent.ts";
+import { initAgent, mcpCommand } from "../src/core/init-agent.ts";
 import type { Ctx } from "../src/core/ctx.ts";
 import { spawnSync } from "node:child_process";
 import { initStore } from "../src/core/store.ts";
@@ -25,7 +25,16 @@ test("nonTTY never installs", async()=> {
 test.each(["pi","claude-code"] as const)("explicit %s commands and no runtime claim",async agent=> {
  const result=await initAgent(ctx,agent,{interactive:false,consent:true});
  expect(result.status).toBe("configured"); expect(result.message).toContain("not proof");
- expect(vi.mocked(ctx.exec).mock.calls.map(c=>[c[0],c[1]])).toEqual(agent === "pi" ? [["pi",["install","@dibs.ai/pi"]]] : [["claude",["plugin","marketplace","add","arobida/dibs"]],["claude",["plugin","install","dibs@dibs"]]]);
+ expect(vi.mocked(ctx.exec).mock.calls.map(c=>[c[0],c[1]])).toEqual(agent === "pi" ? [["pi",["install","npm:@dibs.ai/pi"]]] : [["claude",["plugin","marketplace","add","arobida/dibs"]],["claude",["plugin","install","dibs@dibs"]]]);
+});
+test("claude-code proceeds to plugin install if marketplace is already added, and reports missing executable on 127", async () => {
+ vi.mocked(ctx.exec).mockResolvedValueOnce({ code: 1, stdout: "", stderr: "already exists" }).mockResolvedValueOnce({ code: 0, stdout: "", stderr: "" });
+ expect((await initAgent(ctx, "claude-code", { interactive: false, consent: true })).status).toBe("configured");
+ vi.mocked(ctx.exec).mockReset();
+ vi.mocked(ctx.exec).mockResolvedValueOnce({ code: 127, stdout: "", stderr: "ENOENT" });
+ const missing = await initAgent(ctx, "claude-code", { interactive: false, consent: true });
+ expect(missing.status).toBe("error"); expect(missing.message).toContain("Executable not found on PATH");
+ expect(ctx.exec).toHaveBeenCalledTimes(1);
 });
 test("redacts errors and stdout/stderr",async()=> {
  vi.mocked(ctx.exec).mockResolvedValue({code:1,stdout:"SECRET",stderr:"SECRET"});
@@ -33,13 +42,21 @@ test("redacts errors and stdout/stderr",async()=> {
  expect(result.status).toBe("error"); expect(JSON.stringify(result)).not.toContain("SECRET"); expect(result.message).toContain("no rollback");
 });
 test.each(["cursor","opencode"] as const)("%s merges and preserves customized files on explicit rerun",async agent=> {
- const path=join(ctx.cwd,agent==="cursor"?".cursor/mcp.json":"opencode.json"); mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,'{"custom":42}');
+ const path=join(ctx.cwd,agent==="cursor"?".cursor/mcp.json":"opencode.json"); mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,'// comment\n{"custom":42,}\n');
  const result=await initAgent(ctx,agent,{consent:true,interactive:false}); expect(result.status).toBe("configured");
  expect(JSON.parse(readFileSync(path,"utf8")).custom).toBe(42);expect(statSync(path).mode & 0o777).toBe(0o600);
  const skill=join(ctx.cwd,`.${agent}/skills/dibs/SKILL.md`);writeFileSync(skill,"custom skill");
  const before=readFileSync(path,"utf8"); await initAgent(ctx,agent,{consent:true,interactive:false});
  expect(readFileSync(path,"utf8")).toBe(before);expect(readFileSync(skill,"utf8")).toBe("custom skill"); expect(ctx.exec).not.toHaveBeenCalled();
  const confirm=vi.fn();expect((await initAgent(ctx,agent,{interactive:true,confirm})).status).toBe("unchanged");expect(confirm).not.toHaveBeenCalled();
+});
+test("mcpCommand prefers global dibs on PATH and ignores node_modules/.bin", () => {
+ const bin = mkdtempSync(join(tmpdir(), "dibs-bin-"));
+ const localBin = join(bin, "node_modules", ".bin"); mkdirSync(localBin, { recursive: true });
+ const localExe = join(localBin, "dibs"); writeFileSync(localExe, "#!/bin/sh\n"); chmodSync(localExe, 0o755);
+ expect(mcpCommand(localBin)).toEqual(["npx", "-y", "@dibs.ai/dibs@latest", "mcp"]);
+ const globalExe = join(bin, "dibs"); writeFileSync(globalExe, "#!/bin/sh\n"); chmodSync(globalExe, 0o755);
+ expect(mcpCommand(bin)).toEqual(["dibs", "mcp"]);
 });
 test.each(['broken', '[]','{"mcpServers":[]}','{"mcpServers":{"dibs":{"command":"custom"}}}'])("preserves unsafe cursor config %s",async content=> {
  const path=join(ctx.cwd,".cursor/mcp.json");mkdirSync(dirname(path),{recursive:true});writeFileSync(path,content);
@@ -51,8 +68,9 @@ test("Codex preserves an existing dibs server without parsing or rewriting TOML"
  expect((await initAgent(ctx,"codex",{interactive:false,consent:true})).status).toBe("pending");expect(ctx.exec).toHaveBeenCalledExactlyOnceWith("codex",["mcp","list","--json"]);expect(readFileSync(path,"utf8")).toContain('command="custom"');
 });
 test("Codex adds dibs alongside other servers using the host CLI",async()=> {
+ vi.stubEnv("PATH", "");
  vi.mocked(ctx.exec).mockResolvedValue({ code: 0, stdout: '[{"name":"other"}]', stderr: "" });
- await initAgent(ctx,"codex",{interactive:false,consent:true});expect(ctx.exec).toHaveBeenCalledWith("codex",["mcp","add","dibs","--","npx","-y","@dibs.ai/dibs","mcp"]);
+ await initAgent(ctx,"codex",{interactive:false,consent:true});expect(ctx.exec).toHaveBeenCalledWith("codex",["mcp","add","dibs","--","npx","-y","@dibs.ai/dibs@latest","mcp"]);
 });
 test.each(['invalid', '{}', '[{}]'])("Codex inspection %s cannot authorize overwriting configuration",async stdout=> {
  vi.mocked(ctx.exec).mockResolvedValue({ code: 0, stdout, stderr: "" });
@@ -74,6 +92,24 @@ test("CLI setup from a nested folder writes host files at the resolved project r
  expect(run.status).toBe(0);expect(JSON.parse(run.stdout).agentSetup.status).toBe("configured");
  expect(existsSync(join(ctx.cwd,".cursor/mcp.json"))).toBe(true);expect(existsSync(join(nested,".cursor"))).toBe(false);
  expect(JSON.parse(run.stdout).doctor.checks).toContainEqual(expect.objectContaining({name:"agent-config",status:"pass"}));
+});
+test("CLI supports --version, -h, init -y, and setup [--list | <agent>]", () => {
+ const cli = (...args: string[]) => spawnSync("nub", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd: ctx.cwd, env: { ...process.env, XDG_CACHE_HOME: join(tmpdir(), "dibs-test-cache") }, encoding: "utf8", timeout: 10000 });
+ const pkgVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
+ expect(cli("--version").stdout.trim()).toBe(pkgVersion);
+ expect(cli("-v").stdout.trim()).toBe(pkgVersion);
+ expect(cli("-h").stdout).toContain("setup [pi|claude-code|codex|opencode|cursor]");
+ const listed = cli("setup", "--list", "--json");
+ expect(listed.status).toBe(0);
+ expect(JSON.parse(listed.stdout).agents.map((a: any) => a.agent)).toEqual(["pi", "claude-code", "codex", "opencode", "cursor"]);
+ const quick = cli("init", "-y", "--json");
+ expect(quick.status).toBe(0);
+ expect(JSON.parse(quick.stdout).doctor.ok).toBe(true);
+ const setup = cli("setup", "cursor", "--json");
+ expect(setup.status).toBe(0);
+ expect(JSON.parse(setup.stdout).agentSetup.status).toBe("configured");
+ expect(existsSync(join(ctx.cwd, ".cursor/mcp.json"))).toBe(true);
+ expect(existsSync(join(ctx.cwd, ".cursor/skills/dibs/SKILL.md"))).toBe(true);
 });
 test("thrown command error is redacted",async()=> {
  vi.mocked(ctx.exec).mockRejectedValue(new Error("SECRET"));const result=await initAgent(ctx,"pi",{interactive:false,consent:true});expect(result.status).toBe("error");expect(JSON.stringify(result)).not.toContain("SECRET");

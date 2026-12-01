@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { agentChecks, detectAgent } from "../src/core/agent-verification.ts";
+import { agentChecks, detectAgent, isDibsMcpCommand } from "../src/core/agent-verification.ts";
 import { doctor } from "../src/core/doctor.ts";
 let cwd: string;
 beforeEach(() => {
@@ -43,13 +43,24 @@ test("malformed configuration is path-qualified and redacted", () => {
  const path = join(cwd, ".pi/agent/settings.json"); put(path, '{"secret":"never-leak", broken}');
  const text = JSON.stringify(agentChecks(cwd, "pi")); expect(text).toContain(path); expect(text).not.toContain("never-leak");
 });
-test("Codex skill and exact JSON MCP declarations are evidence only", () => {
+test("Codex skill, TOML, Claude user MCP, OpenCode cli.json, and JSONC MCP declarations are evidence only", () => {
  put(join(cwd, ".agents/skills/dibs/SKILL.md"), "dibs");
  expect(JSON.stringify(agentChecks(cwd, "codex"))).toContain("skill file present");
- put(join(cwd, ".cursor/mcp.json"), JSON.stringify({ mcpServers: { dibs: { command: "npx", args: ["-y", "@dibs.ai/dibs", "mcp"] } } }));
+ put(join(cwd, ".codex/config.toml"), "[mcp_servers.dibs]\ncommand = \"dibs\"\nargs = [\"mcp\"]\n");
+ expect(JSON.stringify(agentChecks(cwd, "codex"))).toContain("MCP declaration present");
+ put(join(cwd, ".claude.json"), JSON.stringify({ mcpServers: { dibs: { command: "dibs", args: ["mcp"] } } }));
+ expect(JSON.stringify(agentChecks(cwd, "claude-code"))).toContain("MCP declaration present");
+ put(join(cwd, "cli.json"), JSON.stringify({ plugins: ["@dibs.ai/opencode"] }));
+ expect(JSON.stringify(agentChecks(cwd, "opencode"))).toContain("opencode dibs TUI plugin configured");
+ put(join(cwd, ".cursor/mcp.json"), '// jsonc comment\n{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"],},},}\n');
  expect(JSON.stringify(agentChecks(cwd, "cursor"))).toContain("MCP declaration present");
  put(join(cwd, ".cursor/mcp.json"), JSON.stringify({ mcpServers: { dibs: { command: "echo", args: ["@dibs.ai/dibs", "mcp"] } } }));
  expect(JSON.stringify(agentChecks(cwd, "cursor"))).not.toContain("MCP declaration present");
+ expect(isDibsMcpCommand(["dibs", "mcp"])).toBe(true);
+ expect(isDibsMcpCommand(["/usr/local/bin/dibs", "mcp"])).toBe(true);
+ expect(isDibsMcpCommand(["npx", "-y", "@dibs.ai/dibs@latest", "mcp"])).toBe(true);
+ expect(isDibsMcpCommand(["bunx", "@dibs.ai/dibs@0.1.8", "mcp"])).toBe(true);
+ expect(isDibsMcpCommand(["echo", "@dibs.ai/dibs", "mcp"])).toBe(false);
 });
 test("doctor does not exec or create files, including when a package is configured", () => {
  put(join(cwd, ".pi/agent/settings.json"), '{"packages":["npm:@dibs.ai/pi"]}');
@@ -58,7 +69,7 @@ test("doctor does not exec or create files, including when a package is configur
  expect(exec).not.toHaveBeenCalled(); expect(readdirSync(cwd)).toEqual(entries); expect(readFileSync(path, "utf8")).toBe(before);
 });
 test("CLI validates override before init writes and returns one JSON document with guidance", () => {
- const run = (...args: string[]) => spawnSync("nub", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd, env: process.env, encoding: "utf8" });
+ const run = (...args: string[]) => spawnSync("nub", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd, env: { ...process.env, XDG_CACHE_HOME: join(tmpdir(), "dibs-test-cache") }, encoding: "utf8" });
  vi.stubEnv("PI_CODING_AGENT", ""); vi.stubEnv("AI_AGENT", ""); vi.stubEnv("CLAUDECODE", ""); vi.stubEnv("CODEX_THREAD_ID", ""); vi.stubEnv("DIBS_AGENT", "");
  const before = readdirSync(cwd);
  expect(run("init", "--install-agent", "--json").status).toBe(1); expect(readdirSync(cwd)).toEqual(before);

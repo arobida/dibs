@@ -17,7 +17,7 @@ Track work as tasks with the `dibs` CLI. Use it for any multi-step job, so progr
 
 Run `dibs init` for empty durable storage, or `dibs init --from dex` for a one-time Dex import. Before selecting `--adapter things` or `--adapter none`, ask the user whether to enable Things. Noninteractive init leaves the choice pending until you rerun with their answer.
 
-Ask for installation consent before `dibs init --agent <host> --install-agent`. Supported hosts are `pi`, `claude-code`, `codex`, `opencode`, and `cursor`; use `--agent` when detection is unavailable. Pi and Claude setup changes user configuration; Codex changes user MCP configuration and a project skill. Cursor and OpenCode setup writes project skill/MCP files only.
+Ask for installation consent before `dibs init --agent <host> --install-agent` or `dibs setup <host>`. Supported hosts are `pi`, `claude-code`, `codex`, `opencode`, and `cursor`; use `--agent` when detection is unavailable. Pi and Claude setup changes user configuration; Codex changes user MCP configuration and a project skill. Cursor and OpenCode setup writes project skill/MCP files only.
 
 For enabled Things, use `dibs init --connect` after consent. Have the user enter the token through hidden TTY input or set `DIBS_THINGS_TOKEN` privately. Never ask for secrets in chat or pass them as CLI arguments. The read probe does not sync or authenticate the token for writes.
 
@@ -51,7 +51,7 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 ## Rules
 
 - Prefix every command with `DIBS_AGENT=<your agent name>` (e.g. `DIBS_AGENT=claude-code dibs create ...`) so tasks record who created them.
-- If `dibs` is not on your PATH, run `npx -y @dibs.ai/dibs` in its place (e.g. `npx -y @dibs.ai/dibs list`).
+- If `dibs` is not on your PATH, run `npx -y @dibs.ai/dibs@latest` in its place (e.g. `npx -y @dibs.ai/dibs@latest list`).
 - Given a `dibs://` link, read it with `todo_link_resolve` (or `dibs resolve`) first. Never take the task id out of the URL by hand.
 - To wait for a task (e.g. a blocker) to complete, call `todo_wait` instead of polling `todo_list`; call it again if it times out with ids still open.
 - To put a task link in a Markdown file, use `todo_link_add`, which writes it under the heading you name. Never type a `dibs://` URL yourself.

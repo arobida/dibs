@@ -1,8 +1,10 @@
 # dibs for Claude Code
 
-This Claude Code plugin ships the shared `dibs` skill. It requires Node 26+; the CLI runs as `npx -y @dibs.ai/dibs`.
+This Claude Code plugin ships the shared `dibs` skill and MCP server. It requires Node 20+; the MCP server runs `dibs mcp` if installed globally, or `npx -y @dibs.ai/dibs@latest mcp`.
 
 ## Install
+
+Run `dibs setup claude-code`, or install directly inside Claude Code:
 
 ```
 /plugin install dibs --marketplace arobida/dibs
@@ -28,8 +30,10 @@ Verify with `claude plugin validate dist/claude-code`, then restart Claude Code 
 The plugin registers the MCP server. To add it without the plugin, put this in `.mcp.json`:
 
 ```json
-{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs","mcp"]}}}
+{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"]}}}
 ```
+
+If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), use `"command": "dibs", "args": ["mcp"]`.
 
 ## Task panel
 

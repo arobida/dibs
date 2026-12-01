@@ -4,41 +4,48 @@ dibs is a task store that several coding agents share. Pi, Claude Code, Codex, o
 
 ## Quick start
 
-dibs needs [Node.js](https://nodejs.org) 26 or later. Run the CLI without installing it:
+dibs needs [Node.js](https://nodejs.org) 20 or later. Install the CLI globally, initialize your project, and connect your agent:
 
 ```sh
-npx -y @dibs.ai/dibs init
-npx -y @dibs.ai/dibs create "Write tests"
-npx -y @dibs.ai/dibs list
+npm i -g @dibs.ai/dibs
+dibs init -y
+dibs setup <pi|claude-code|codex|opencode|cursor>
 ```
 
-To keep a `dibs` command on your PATH, run `npm i -g @dibs.ai/dibs`.
+You can also run the CLI without installing it:
+
+```sh
+npx -y @dibs.ai/dibs@latest init
+npx -y @dibs.ai/dibs@latest create "Write tests"
+npx -y @dibs.ai/dibs@latest list
+```
 
 Run the commands from any folder. Without a `.dibs/` folder, the CLI uses a temp store keyed on the current folder, so tasks persist across calls in that folder. Run `init` to initialize a durable store in the project. It creates an empty store without a `Hello World` task and preserves existing tasks.
 
-For guided agent setup, run `dibs init --agent <host>` (host names are listed below). See [Init and doctor](#init-and-doctor) for consent, connection, and verification details.
+Run `dibs setup --list` to check agent configuration status, or `dibs init --agent <host>` for guided setup. See [Init and doctor](#init-and-doctor) for consent, connection, and verification details.
 
 Then connect your agent:
 
 | Agent | What it gets | Setup |
 |---|---|---|
-| Pi | Task tools, `/todos` command, task panel | [plugins/pi](plugins/pi/README.md) |
+| Pi | `dibs` skill, task tools, `/todos` command, task panel | [plugins/pi](plugins/pi/README.md) |
 | Claude Code | `dibs` skill, MCP tools, task panel | [plugins/claude-code](plugins/claude-code/README.md) |
 | Codex | `dibs` skill, MCP tools | [plugins/codex](plugins/codex/README.md) |
 | opencode | `dibs` skill, MCP tools, task panel | [plugins/opencode](plugins/opencode/README.md) |
 | Cursor | `dibs` skill, MCP tools | [plugins/cursor](plugins/cursor/README.md) |
 
-Pi loads dibs as a library. Every other agent runs the CLI through `npx -y @dibs.ai/dibs`.
+Pi loads dibs as a library. Other agents run `dibs mcp` when installed globally, or `npx -y @dibs.ai/dibs@latest mcp` otherwise.
 
 ## CLI
 
 ```sh
-npx -y @dibs.ai/dibs --help
+dibs --help
 ```
 
 | Command | Effect |
 |---|---|
-| `init [--from dex] [--adapter things\|none] [--connect] [--install-agent] [--demo]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); import Dex tasks once with `--from dex` |
+| `init [-y\|--yes] [--from dex] [--adapter things\|none] [--connect] [--install-agent] [--demo]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); `-y` accepts non-interactive defaults and disables Things unless configured; `--from dex` imports Dex tasks once |
+| `setup [pi\|claude-code\|codex\|opencode\|cursor] [--list]` | List agent setup status or configure a coding agent integration and run doctor |
 | `demo [--agents 1\|3] [--dir path]` | Set up the I ❤️‍🔥 DIBS demo (see [Try the demo](#try-the-demo)) |
 | `doctor [--agent <host>]` | Read-only installation and storage checks; warnings exit 0, errors exit 1 |
 | `list [--query q] [--human u\|me]` | List tasks |
@@ -53,6 +60,7 @@ npx -y @dibs.ai/dibs --help
 | `panel [current\|project\|completed] [--mine a,b]` | Print the task panel |
 | `mcp` | Serve the task tools over MCP (stdio) |
 | `scope project\|global`, `migrate .dibs\|.agents/dibs` | Move the store (see [Storage](#storage)) |
+| `-v, --version`, `-h, --help` | Print the version or usage summary |
 
 To tie code or docs to a task, put the link in a one-line comment with a reason: `// @ref dibs://<project-id>/<task-id> - waits on the retry fix`. `dibs doctor` scans git-tracked files for `dibs://` links and warns about any link whose project or task is gone, whose project moved, or whose task is completed.
 
