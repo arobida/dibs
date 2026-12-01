@@ -27,6 +27,7 @@ packages/dibs/src/core/tools.ts       Task tool params to store actions, shared 
 packages/dibs/src/core/ctx.ts         Ctx: host-neutral cwd/trust/session/exec
 packages/dibs/src/cli/index.ts        dibs CLI
 packages/dibs/src/cli/mcp.ts          dibs mcp: task tools over MCP (stdio)
+packages/dibs/src/cli/postinstall.ts  Creates ~/.dibs on package install when absent
 packages/dibs/skills/     Shared skill; plugins/<name>/ overrides same paths
 plugins/<name>/          Per-agent integration (pi, claude-code, codex, opencode, cursor)
 scripts/build-agent.ts  Builds dist/<name> = shared + agent overrides

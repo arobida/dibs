@@ -12,6 +12,8 @@ dibs init -y
 dibs setup <pi|claude-code|codex|opencode|cursor>
 ```
 
+Installing `@dibs.ai/dibs` runs [`postinstall`](packages/dibs/src/cli/postinstall.ts), which creates `~/.dibs/` (`config.json` and `projects/projects.jsonl`) if it does not exist and preserves existing files. Set `DIBS_NO_POSTINSTALL=1` to skip that step.
+
 You can also run the CLI without installing it:
 
 ```sh
@@ -76,12 +78,13 @@ The CLI finds the project by walking up from the current directory to the neares
 | `DIBS_SESSION` | Names the CLI claim owner (`cli:<id>`) and keys the temp store, which otherwise uses the current folder |
 | `DIBS_SCOPE`, `DIBS_FILE` | Override `scope` and `file` from config |
 | `DIBS_HOME` | Moves `~/.dibs` |
+| `DIBS_NO_POSTINSTALL` | Skips creating `~/.dibs` during package `postinstall` when set |
 
 `start` claims the task for the CLI session as `cli:` followed by `DIBS_SESSION`, `DIBS_AGENT` or `cli`. A CLI claim lasts until `complete` or `--force`, even after the CLI exits. `ready` hides tasks with a live claim. Pi and MCP claims last while their process lives.
 
 ## Init and doctor
 
-`init` explicitly creates empty durable storage and preserves existing tasks. Optional `--from dex` performs the [one-time import](#dex-import). Setup behavior is implemented in [`packages/dibs/src/cli/index.ts`](packages/dibs/src/cli/index.ts) and the core [`init-adapter`](packages/dibs/src/core/init-adapter.ts), [`init-connection`](packages/dibs/src/core/init-connection.ts), and [`init-agent`](packages/dibs/src/core/init-agent.ts) modules.
+`init` checks the global `~/.dibs/` directory (`config.json` and `projects/projects.jsonl`), creates it if missing even when initializing at project scope, creates empty durable storage, and preserves existing tasks. Optional `--from dex` performs the [one-time import](#dex-import). Setup behavior lives in [`packages/dibs/src/cli/index.ts`](packages/dibs/src/cli/index.ts), [`store.ts`](packages/dibs/src/core/store.ts), [`init-adapter`](packages/dibs/src/core/init-adapter.ts), [`init-connection`](packages/dibs/src/core/init-connection.ts), and [`init-agent`](packages/dibs/src/core/init-agent.ts).
 
 In a TTY, `init` asks whether to enable Things with a yes/no prompt that defaults to no. Without a TTY, it instructs the agent to ask the user, then rerun `dibs init --adapter things` or `dibs init --adapter none`. An existing adapter choice is retained unless explicitly changed.
 
@@ -99,9 +102,9 @@ Ask the user before passing `--install-agent`: the flag records prior consent. W
 
 Existing skill files and conflicting configuration or server entries are preserved, not overwritten. Review pending instructions for manual action. Reload Pi or restart the selected host after setup.
 
-`init` owns installation and external connection operations, then automatically runs [`doctor`](packages/dibs/src/core/doctor.ts). Standalone `dibs doctor` executes no commands, contacts no adapters, acquires no write locks, and writes no files. It checks storage, registry, identity, bounded agent configuration evidence, and enabled Things credential shape. Warnings exit 0; errors exit 1.
+`init` owns installation and external connection operations, then runs [`doctor`](packages/dibs/src/core/doctor.ts). Standalone `dibs doctor` executes no commands, contacts no adapters, acquires no write locks, and writes no files. It checks Node version, global `~/.dibs/` readiness (`global-home`), storage, registry, identity, bounded agent configuration evidence, and enabled Things credential shape. Missing or incomplete `~/.dibs/` reports an error for durable scopes (`project`, `global`) and a warning for `temp` or explicit-file stores. Warnings exit 0; errors exit 1.
 
-Saved storage is not rolled back when connection, agent setup, or verification fails; `init` exits 1 for those errors. Pending setup can exit 0. `init --json` emits one JSON document with nested `connection`, `agentSetup`, and `doctor` results plus pending instructions. JSON mode does not prompt; inspect these results rather than treating exit 0 as completed setup.
+Saved storage is not rolled back when connection, agent setup, or verification fails; `init` exits 1 for those errors. Pending setup can exit 0. `init --json` emits one JSON document with `globalHome` (`{ dir, created }`), `connection`, `agentSetup`, and `doctor` results plus pending instructions. JSON mode does not prompt; inspect these results rather than treating exit 0 as completed setup.
 
 Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for the task tools that `dibs doctor` names in its `agent-runtime` check, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
 
@@ -141,6 +144,8 @@ Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) lin
 | `temp` (and untrusted projects) | The same layout under `$TMPDIR/dibs/<session-hash>/.dibs/`, keyed on the current folder unless `DIBS_SESSION` is set; the OS may remove it |
 
 `<project>` is the name of the project folder (see [CLI](#cli)). Without explicit `init`, on first use dibs creates the store folder with a `config.json` and a todos file. A permanent store starts with a `Hello World` task, and so does a temp store on the run that creates `~/.dibs/`; other temp stores start empty.
+
+`~/.dibs/` (`DIBS_HOME`) holds the global `config.json` and the project registry (`projects/projects.jsonl`) for both `project` and `global` scopes. Package installation creates `~/.dibs/` when absent, and `dibs init` checks and creates it during project-scope initialization.
 
 The project's `config.json` holds its id and its settings, and stays in the project in both scopes. The id keys the project's record in `~/.dibs/projects/projects.jsonl` (`id`, `name`, `path`, `scope`, `created`). Only `global` scope creates a folder under `~/.dibs/projects/`.
 
