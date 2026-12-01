@@ -1,14 +1,33 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { ask } from "./util.ts";
+import { parseJsonc } from "./store.ts";
 import type { Ctx } from "./ctx.ts";
 import { agentChecks, agentSetupInstruction, type AgentHost } from "./agent-verification.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 export interface AgentSetupResult {
 	status: "pending" | "configured" | "error" | "unchanged";
 	message: string;
 	changedPaths: string[];
+}
+
+// Prefer a globally installed `dibs` binary on PATH (fast, offline, no stale npx cache); fall back to `npx -y @dibs.ai/dibs@latest`.
+export function mcpCommand(pathEnv = process.env.PATH ?? ""): string[] {
+	const names = process.platform === "win32" ? ["dibs.cmd", "dibs.exe", "dibs"] : ["dibs"];
+	for (const dir of pathEnv.split(delimiter).filter(Boolean)) {
+		if (/(?:^|[\\/])node_modules[\\/]\.bin$/.test(dir)) continue;
+		for (const name of names) {
+			try {
+				accessSync(join(dir, name), constants.X_OK);
+				return ["dibs", "mcp"];
+			} catch {}
+		}
+	}
+	return ["npx", "-y", "@dibs.ai/dibs@latest", "mcp"];
 }
 
 async function confirmSetup(agent: AgentHost): Promise<string | undefined> {
@@ -35,36 +54,39 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 		const exec = async (cmd: string, args: string[]) => {
 			command = `${cmd} ${args.join(" ")}`;
 			const response = await ctx.exec(cmd, args);
-			if (response.code !== 0) throw new Error("command failed");
+			if (response.code !== 0) throw Object.assign(new Error("command failed"), { code: response.code });
 		};
-		if (agent === "pi") await exec("pi", ["install", "@dibs.ai/pi"]);
+		if (agent === "pi") await exec("pi", ["install", "npm:@dibs.ai/pi"]);
 		else if (agent === "claude-code") {
-			await exec("claude", ["plugin", "marketplace", "add", "arobida/dibs"]);
+			command = "claude plugin marketplace add arobida/dibs";
+			const added = await ctx.exec("claude", ["plugin", "marketplace", "add", "arobida/dibs"]);
+			if (added.code === 127) throw Object.assign(new Error("command failed"), { code: 127 });
 			await exec("claude", ["plugin", "install", "dibs@dibs"]);
 		} else {
 			const skill = join(ctx.cwd, agent === "codex" ? ".agents" : `.${agent}`, "skills/dibs/SKILL.md");
 			if (!existsSync(skill)) {
-				const content = readFileSync(join(import.meta.dirname, "../../skills/dibs/SKILL.md"));
+				const content = readFileSync(join(here, "../../skills/dibs/SKILL.md"));
 				mkdirSync(dirname(skill), { recursive: true });
 				try { writeFileSync(skill, content, { flag: "wx" }); changedPaths.push(skill); }
 				catch (error: any) { if (error.code !== "EEXIST") throw error; }
 			}
+			const mcp = mcpCommand();
 			if (agent === "codex") {
 				command = "codex mcp list --json";
 				const listed = await ctx.exec("codex", ["mcp", "list", "--json"]);
-				if (listed.code !== 0) throw new Error("Cannot inspect Codex MCP configuration");
+				if (listed.code !== 0) throw Object.assign(new Error("Cannot inspect Codex MCP configuration"), { code: listed.code });
 				const servers: unknown = JSON.parse(listed.stdout);
 				if (!Array.isArray(servers) || servers.some(server => !server || typeof server.name !== "string")) throw new Error("Invalid Codex MCP configuration");
 				if (servers.some(server => server.name === "dibs")) return result("pending", "Project skill preserved/installed. Existing dibs MCP server preserved; review it in Codex before making changes. Restart Codex; runtime tools remain unverified.");
-				await exec("codex", ["mcp", "add", "dibs", "--", "npx", "-y", "@dibs.ai/dibs", "mcp"]);
+				await exec("codex", ["mcp", "add", "dibs", "--", ...mcp]);
 			} else {
 				const path = join(ctx.cwd, agent === "cursor" ? ".cursor/mcp.json" : "opencode.json");
 				const object = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
-				const config = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+				const config = existsSync(path) ? parseJsonc(readFileSync(path, "utf8"), path) : {};
 				const key = agent === "cursor" ? "mcpServers" : "mcp";
 				if (!object(config) || (config[key] !== undefined && !object(config[key]))) return result("pending", `Invalid MCP object; ${path} preserved. Repair manually, then rerun init. Runtime tools unverified.`);
 				if (Object.hasOwn(config[key] ?? {}, "dibs")) return result("pending", `Existing dibs MCP entry in ${path} preserved; review conflicts manually. Restart the host; runtime tools unverified.`);
-				config[key] = { ...config[key], dibs: agent === "cursor" ? { command: "npx", args: ["-y", "@dibs.ai/dibs", "mcp"] } : { type: "local", command: ["npx", "-y", "@dibs.ai/dibs", "mcp"], enabled: true } };
+				config[key] = { ...config[key], dibs: agent === "cursor" ? { command: mcp[0], args: mcp.slice(1) } : { type: "local", command: mcp, enabled: true } };
 				mkdirSync(dirname(path), { recursive: true });
 				const temp = `${path}.${randomUUID()}.tmp`;
 				try { writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 }); renameSync(temp, path); }
@@ -73,7 +95,8 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 			}
 		}
 		return result("configured", `Setup commands/files completed; not proof of installed or runtime tools. ${agent === "pi" ? "Run /reload in Pi" : `Restart ${agent}`}. ${["codex", "cursor", "opencode"].includes(agent) ? "Skill and MCP setup only; no native panel installed." : ""}`);
-	} catch {
-		return result("error", `Agent setup failed during ${command}; check executable availability, permissions and host security prompts, then retry with --install-agent. Subprocess output withheld. Existing conflicting or malformed configuration was not replaced. Storage initialization was saved; no rollback performed.`);
+	} catch (error: any) {
+		const missing = error?.code === 127 ? " Executable not found on PATH." : "";
+		return result("error", `Agent setup failed during ${command}.${missing} Check executable availability, permissions and host security prompts, then retry with --install-agent. Subprocess output withheld. Existing conflicting or malformed configuration was not replaced. Storage initialization was saved; no rollback performed.`);
 	}
 }

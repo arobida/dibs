@@ -38,9 +38,10 @@
   ],
   "scripts": {
     "test": "vitest run",
-    "build": "tsc -p tsconfig.build.json",
-    "prepare": "nub run build",
-    "prepack": "cp ../../README.md ../../CHANGELOG.md ../../LICENSE .",
+    "build": "tsc -p tsconfig.build.json && node -e \"require('node:fs').chmodSync('lib/cli/index.js', 0o755)\"",
+    "prepare": "npm run build",
+    "postinstall": "node -e \"const fs=require('node:fs'); if (fs.existsSync('./lib/cli/postinstall.js')) import('./lib/cli/postinstall.js').catch(()=>{})\"",
+    "prepack": "npm run build && node -e \"const fs=require('node:fs'); for (const f of ['README.md','CHANGELOG.md','LICENSE']) if (fs.existsSync('../../'+f)) fs.copyFileSync('../../'+f, f)\"",
     "pack:check": "nub pack --dry-run"
   },
   "license": "MIT",
@@ -49,7 +50,7 @@
     "url": "https://github.com/arobida"
   },
   "engines": {
-    "node": ">=26"
+    "node": ">=20"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -75,6 +76,15 @@
     "./core/*.ts": {
       "types": "./lib/core/*.d.ts",
       "default": "./lib/core/*.js"
-    }
+    },
+    "./core/*.js": {
+      "types": "./lib/core/*.d.ts",
+      "default": "./lib/core/*.js"
+    },
+    "./core/*": {
+      "types": "./lib/core/*.d.ts",
+      "default": "./lib/core/*.js"
+    },
+    "./skills/*": "./skills/*"
   }
 }

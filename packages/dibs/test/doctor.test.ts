@@ -65,3 +65,29 @@ test("nested, explicit-file and temporary paths follow settings", () => {
  vi.stubEnv("DIBS_FILE", ""); vi.stubEnv("DIBS_SCOPE", "temp");
  expect(doctor(ctx).storage?.scope).toBe("temp"); expect(existsSync(settings(ctx).base)).toBe(false);
 });
+test("project-scope init checks and creates missing global .dibs, and doctor flags incomplete global .dibs", async () => {
+ const { rmSync } = await import("node:fs");
+ const first = run("init", "--json", "--adapter=none");
+ expect(first.status).toBe(0);
+ const firstData = JSON.parse(first.stdout);
+ expect(firstData.globalHome).toEqual({ dir: process.env.DIBS_HOME, created: true });
+ expect(firstData.doctor.checks).toContainEqual(expect.objectContaining({ name: "global-home", status: "pass" }));
+ expect(existsSync(join(process.env.DIBS_HOME!, "config.json"))).toBe(true);
+ expect(existsSync(join(process.env.DIBS_HOME!, "projects", "projects.jsonl"))).toBe(true);
+
+ const second = run("init", "--json", "--adapter=none");
+ expect(second.status).toBe(0);
+ expect(JSON.parse(second.stdout).globalHome).toEqual({ dir: process.env.DIBS_HOME, created: false });
+
+ // Deleting global config while project store exists is caught by doctor without writing, then repaired by project-scope init.
+ rmSync(join(process.env.DIBS_HOME!, "config.json"));
+ const broken = doctor(ctx);
+ expect(broken.ok).toBe(false);
+ expect(broken.checks).toContainEqual(expect.objectContaining({ name: "global-home", status: "error" }));
+ expect(existsSync(join(process.env.DIBS_HOME!, "config.json"))).toBe(false);
+
+ const repaired = run("init", "--json", "--adapter=none");
+ expect(repaired.status).toBe(0);
+ expect(JSON.parse(repaired.stdout).globalHome).toEqual({ dir: process.env.DIBS_HOME, created: true });
+ expect(existsSync(join(process.env.DIBS_HOME!, "config.json"))).toBe(true);
+});

@@ -16,6 +16,9 @@
   "files": [
     "plugin/"
   ],
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@dibs.ai/dibs": "workspace:*"
   },
@@ -24,6 +27,20 @@
     "@opentui/core": ">=0.6.6",
     "@opentui/solid": ">=0.6.6",
     "solid-js": ">=1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    },
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public"

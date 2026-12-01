@@ -60,6 +60,22 @@ const toProject = (r: Record<string, unknown>): Project => {
 const withLegacy = (dir: string) => existsSync(dir) || !existsSync(dir.replace(/\.dibs$/, ".pi-do")) ? dir : dir.replace(/\.dibs$/, ".pi-do");
 export const dibsHome = () => process.env.DIBS_HOME || withLegacy(join(homedir(), ".dibs"));
 
+export interface GlobalHomeStatus { dir: string; existed: boolean; created: boolean }
+
+export function globalHomeReady(root = dibsHome()): boolean {
+	return existsSync(root) && existsSync(join(root, "config.json")) && existsSync(join(root, "projects", "projects.jsonl"));
+}
+
+// Ensures ~/.dibs (or DIBS_HOME) has config.json and projects/projects.jsonl without overwriting existing files.
+export function ensureGlobalHome(): GlobalHomeStatus {
+	const dir = dibsHome();
+	const existed = globalHomeReady(dir);
+	mkdirSync(join(dir, "projects"), { recursive: true });
+	ensureConfig(dir);
+	if (!existsSync(join(dir, "projects", "projects.jsonl"))) writeFileSync(join(dir, "projects", "projects.jsonl"), "");
+	return { dir, existed, created: !existed };
+}
+
 const registryFile = () => join(dibsHome(), "projects", "projects.jsonl");
 function saveRegistry(projects: Project[]) {
 	const temp = `${registryFile()}.${randomUUID()}.tmp`;
@@ -110,11 +126,12 @@ export function settings(ctx: Ctx, forceGlobal = false): Settings {
 
 export const helloWorld = () => JSON.stringify({ id: randomUUID(), name: "Hello World", completed: false, created: new Date().toISOString().slice(0, 10), started_at: null }) + "\n";
 
-// Explicit initialization creates an empty durable store, never the onboarding task.
+// Explicit initialization checks/creates the global dibs directory and creates an empty durable store, never the onboarding task.
 export function initStore(ctx: Ctx, global = false): string {
 	const trusted = { ...ctx, trusted: () => true };
 	const s = settings(trusted, global);
 	if (s.scope === "temp") throw new Error("init requires durable storage; unset DIBS_SCOPE=temp");
+	ensureGlobalHome();
 	const file = storeFile(trusted, s, "");
 	mkdirSync(dirname(file), { recursive: true });
 	if (!existsSync(file)) writeFileSync(file, "", { flag: "wx", mode: 0o600 });
@@ -125,9 +142,7 @@ export function initStore(ctx: Ctx, global = false): string {
 export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 	// ~/.dibs always exists: global config plus the projects registry. Its absence means this run is the installation.
 	const installing = !existsSync(join(dibsHome(), "config.json"));
-	mkdirSync(join(dibsHome(), "projects"), { recursive: true });
-	ensureConfig(dibsHome());
-	if (!existsSync(join(dibsHome(), "projects", "projects.jsonl"))) writeFileSync(join(dibsHome(), "projects", "projects.jsonl"), "");
+	ensureGlobalHome();
 	if (s.file) return resolve(ctx.cwd, home(s.file));
 	// Temp stores never write into the project or the registry.
 	if (s.scope !== "temp") withLockSync(registryFile(), () => {
@@ -241,7 +256,7 @@ export function resolveLink(url: string): string {
 	const p = readJsonl(registryFile(), toProject).find((r) => r.id === m[1]);
 	if (!p) throw new Error(`Unknown project: ${m[1]}`);
 	const local = localDir(p.path);
-	if (!existsSync(p.path) || readConfig(local).id !== p.id) throw new Error(`Project ${p.id} is no longer at ${p.path}; open pi in its new location to update the registry`);
+	if (!existsSync(p.path) || readConfig(local).id !== p.id) throw new Error(`Project ${p.id} is no longer at ${p.path}; run dibs in its new location to update the registry`);
 	const t = findTask(join(p.scope === "global" ? globalDir(p) : local, "todos", `${p.name}.todos.jsonl`), m[2]);
 	return `${t.name}\nState: ${t.completed ? "completed" : t.started_at ? "started" : "open"}\nResult: ${t.result ?? ""}`;
 }

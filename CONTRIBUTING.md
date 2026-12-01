@@ -5,7 +5,7 @@ Issues and pull requests are welcome. Keep changes small and covered by tests.
 ## Tech stack
 
 - TypeScript (ESM). Pi loads `plugins/pi/index.ts` directly, and that file imports core from `packages/dibs/lib/`, which `nub run build` writes.
-- Node 26+ and [Nub](https://nubjs.com/docs) for development, tests, and packaging.
+- Node 20+ at runtime (repo development uses `.node-version` with [Nub](https://nubjs.com/docs) for tests and packaging).
 - Peer dependencies: `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `typebox`.
 
 ## Project structure
@@ -27,6 +27,7 @@ packages/dibs/src/core/tools.ts       Task tool params to store actions, shared 
 packages/dibs/src/core/ctx.ts         Ctx: host-neutral cwd/trust/session/exec
 packages/dibs/src/cli/index.ts        dibs CLI
 packages/dibs/src/cli/mcp.ts          dibs mcp: task tools over MCP (stdio)
+packages/dibs/src/cli/postinstall.ts  Creates ~/.dibs on package install when absent
 packages/dibs/skills/     Shared skill; plugins/<name>/ overrides same paths
 plugins/<name>/          Per-agent integration (pi, claude-code, codex, opencode, cursor)
 scripts/build-agent.ts  Builds dist/<name> = shared + agent overrides
@@ -87,7 +88,7 @@ nub run bump <patch|minor|major|x.y.z>  # stable release from main, npm dist-tag
 
 Test a dev release with `npm install @dibs.ai/dibs@dev` (or `@dibs.ai/pi@dev`, `@dibs.ai/opencode@dev`). A dev release never moves `latest`. JSR has no dist-tags, so core dev versions go to JSR as prereleases, which JSR does not pick for an unpinned import.
 
-[`scripts/bump.ts`](scripts/bump.ts) requires a clean tree; a stable bump also requires being on `main` in sync with `origin/main`. It runs type checks, tests and build, writes the new version to every `package.json` and `jsr.json`, commits, tags `v<version>`, atomically pushes the commit and tag to `origin`, and runs [`scripts/release.ts`](scripts/release.ts). Core is published first, then the agent packages; core also goes to JSR.
+[`scripts/bump.ts`](scripts/bump.ts) requires a clean tree; a stable bump also requires being on `main` in sync with `origin/main`. It runs type checks, tests and build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`), commits, tags `v<version>`, atomically pushes the commit and tag to `origin`, and runs [`scripts/release.ts`](scripts/release.ts). Core is published first, then the agent packages; core also goes to JSR.
 
 If publishing fails, stay on the release commit and run `nub run release`. It requires a clean tree, matching versions in every package, and a `v<version>` tag that points to HEAD and matches `origin`; a stable version must also be the tip of `origin/main`. It skips registry versions already live. A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command.
 
