@@ -13,6 +13,7 @@
     "check": "tsc && nub run test",
     "test:ui": "nub run build && nub run build:agent claude-code && rex do packages/dibs/test/e2e/panel.lua",
     "build:agent": "nub scripts/build-agent.ts",
+    "changelog": "nub scripts/changelog.ts",
     "release": "nub scripts/release.ts",
     "bump": "nub scripts/bump.ts"
   },
