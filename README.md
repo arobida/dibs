@@ -12,8 +12,6 @@ dibs init -y
 dibs setup <pi|claude-code|codex|opencode|cursor>
 ```
 
-Installing `@dibs.ai/dibs` runs [`postinstall`](packages/dibs/src/cli/postinstall.ts), which creates `~/.dibs/` (`config.json` and `projects/projects.jsonl`) if it does not exist and preserves existing files. Set `DIBS_NO_POSTINSTALL=1` to skip that step.
-
 You can also run the CLI without installing it:
 
 ```sh
@@ -22,11 +20,9 @@ npx -y @dibs.ai/dibs@latest create "Write tests"
 npx -y @dibs.ai/dibs@latest list
 ```
 
-Run the commands from any folder. Without a `.dibs/` folder, the CLI uses a temp store keyed on the current folder, so tasks persist across calls in that folder. Run `init` to initialize a durable store in the project. It creates an empty store without a `Hello World` task and preserves existing tasks.
+The CLI works from any folder. Outside an initialized project it uses a temp store keyed on the current folder, so tasks persist across calls there; `init` creates a durable store in the project and keeps existing tasks.
 
-Run `dibs setup --list` to check agent configuration status, or `dibs init --agent <host>` for guided setup. See [Init and doctor](#init-and-doctor) for consent, connection, and verification details.
-
-Then connect your agent:
+`dibs setup --list` shows which agents are configured. [Init and doctor](#init-and-doctor) covers consent, connection, and verification. Each agent gets:
 
 | Agent | What it gets | Setup |
 |---|---|---|
@@ -84,7 +80,7 @@ The CLI finds the project by walking up from the current directory to the neares
 
 ## Init and doctor
 
-`init` checks the global `~/.dibs/` directory (`config.json` and `projects/projects.jsonl`), creates it if missing even when initializing at project scope, creates empty durable storage, and preserves existing tasks. Optional `--from dex` performs the [one-time import](#dex-import). Setup behavior lives in [`packages/dibs/src/cli/index.ts`](packages/dibs/src/cli/index.ts), [`store.ts`](packages/dibs/src/core/store.ts), [`init-adapter`](packages/dibs/src/core/init-adapter.ts), [`init-connection`](packages/dibs/src/core/init-connection.ts), and [`init-agent`](packages/dibs/src/core/init-agent.ts).
+`init` creates `~/.dibs/` if it is missing (see [Storage](#storage)), creates an empty durable store, and keeps existing tasks. `--from dex` runs the [one-time import](#dex-import).
 
 In a TTY, `init` asks whether to enable Things with a yes/no prompt that defaults to no. Without a TTY, it instructs the agent to ask the user, then rerun `dibs init --adapter things` or `dibs init --adapter none`. An existing adapter choice is retained unless explicitly changed.
 
@@ -98,7 +94,7 @@ Ask the user before passing `--install-agent`: the flag records prior consent. W
 
 - Pi and Claude Code: user configuration through their installation commands.
 - Codex: user MCP configuration plus a project skill. Setup inspects `codex mcp list --json` and runs `codex mcp add` only when `dibs` is absent.
-- Cursor and OpenCode: project skill and MCP files only, with no native panel installed by `init`.
+- Cursor and opencode: project skill and MCP files only, with no native panel installed by `init`.
 
 Existing skill files and conflicting configuration or server entries are preserved, not overwritten. Review pending instructions for manual action. Reload Pi or restart the selected host after setup.
 
@@ -145,7 +141,7 @@ Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) lin
 
 `<project>` is the name of the project folder (see [CLI](#cli)). Without explicit `init`, on first use dibs creates the store folder with a `config.json` and a todos file. A permanent store starts with a `Hello World` task, and so does a temp store on the run that creates `~/.dibs/`; other temp stores start empty.
 
-`~/.dibs/` (`DIBS_HOME`) holds the global `config.json` and the project registry (`projects/projects.jsonl`) for both `project` and `global` scopes. Package installation creates `~/.dibs/` when absent, and `dibs init` checks and creates it during project-scope initialization.
+`~/.dibs/` (`DIBS_HOME`) holds the global `config.json` and the project registry (`projects/projects.jsonl`) for both `project` and `global` scopes. Installing `@dibs.ai/dibs` creates it when absent and leaves existing files alone (`DIBS_NO_POSTINSTALL=1` skips this); `dibs init` also creates it.
 
 The project's `config.json` holds its id and its settings, and stays in the project in both scopes. The id keys the project's record in `~/.dibs/projects/projects.jsonl` (`id`, `name`, `path`, `scope`, `created`). Only `global` scope creates a folder under `~/.dibs/projects/`.
 

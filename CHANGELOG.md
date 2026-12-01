@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Runs on Node 20 or later (`engines.node` is `>=20`).
+- `dibs setup [pi|claude-code|codex|opencode|cursor] [--list]`: lists agent setup status, or configures one agent and runs `doctor`.
+- `dibs init -y` (`--yes`) accepts non-interactive defaults and leaves Things off unless already configured.
+- `dibs -v` / `--version` prints the version.
+- Installing `@dibs.ai/dibs` creates `~/.dibs/` (`config.json`, `projects/projects.jsonl`) when absent; `DIBS_NO_POSTINSTALL=1` skips it. `init` creates it too, and `doctor` reports its state as `global-home`.
+- `@dibs.ai/pi` bundles the dibs skill; `@dibs.ai/opencode` marks its opencode peers optional.
+
 ## 0.1.8
 
 - `dibs demo [--agents 1|3] [--dir path]`: sets up the "I ❤️‍🔥 DIBS" demo in a throwaway folder: four linked tasks, a `plan.md` and an ASCII-art guide, plus the prompt for one agent or three. `dibs init` offers it, and `init --demo` runs it without asking. The page ends with a Credits footer, one card per task naming the agent that completed it.
