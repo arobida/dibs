@@ -44,6 +44,27 @@ test("published package runs via npx on plain node", async () => {
 	try { expect((await client.listTools()).tools.length).toBeGreaterThan(0); } finally { await client.close(); }
 }, 120_000);
 
+test("npm install creates global .dibs via postinstall without overwriting existing config", () => {
+	const installDir = mkdtempSync(join(tmpdir(), "dibs-postinstall-"));
+	const freshHome = join(installDir, "dibs-home");
+	const res = spawnSync("npm", ["--prefix", installDir, "install", "--no-audit", "--no-fund", tgz], { cwd: installDir, env: { ...env, DIBS_HOME: freshHome }, encoding: "utf8" });
+	expect(res.status, res.stderr).toBe(0);
+	expect(existsSync(join(freshHome, "config.json"))).toBe(true);
+	expect(existsSync(join(freshHome, "projects", "projects.jsonl"))).toBe(true);
+
+	// Reinstalling preserves existing global config and respects DIBS_NO_POSTINSTALL.
+	const existingConfig = readFileSync(join(freshHome, "config.json"), "utf8");
+	const res2 = spawnSync("npm", ["--prefix", installDir, "install", "--no-audit", "--no-fund", tgz], { cwd: installDir, env: { ...env, DIBS_HOME: freshHome }, encoding: "utf8" });
+	expect(res2.status, res2.stderr).toBe(0);
+	expect(readFileSync(join(freshHome, "config.json"), "utf8")).toBe(existingConfig);
+
+	const skippedHome = join(installDir, "dibs-home-skipped");
+	const skipDir = mkdtempSync(join(tmpdir(), "dibs-postinstall-skip-"));
+	const res3 = spawnSync("npm", ["--prefix", skipDir, "install", "--no-audit", "--no-fund", tgz], { cwd: skipDir, env: { ...env, DIBS_HOME: skippedHome, DIBS_NO_POSTINSTALL: "1" }, encoding: "utf8" });
+	expect(res3.status, res3.stderr).toBe(0);
+	expect(existsSync(skippedHome)).toBe(false);
+}, 120_000);
+
 test("plugin packages pack cleanly with Pi skill and optional opencode peers", () => {
 	const piDir = mkdtempSync(join(tmpdir(), "dibs-pack-pi-"));
 	const p = spawnSync("nub", ["pack", "--pack-destination", piDir], { cwd: join(repoRoot, "plugins/pi"), encoding: "utf8" });

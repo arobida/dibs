@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { checkName } from "../core/todo.ts";
 import { home } from "../core/util.ts";
-import { findRoot, initStore, link, migrate, projectRoot, resolveLink, setScope, settings, storeFile, version } from "../core/store.ts";
+import { dibsHome, findRoot, globalHomeReady, initStore, link, migrate, projectRoot, resolveLink, setScope, settings, storeFile, version } from "../core/store.ts";
 import { mergeDexTasks, readDexTasks } from "../core/imports/dex.ts";
 import { agentName, ghUser } from "../core/identity.ts";
 import { runFile, waitTasks } from "../core/tasks.ts";
@@ -78,11 +78,14 @@ try {
 			process.exit(0);
 		}
 		const target = detectAgent(arg ?? v.agent);
+		const globalExisted = globalHomeReady();
 		const file = initStore(ctx, !!v.global);
+		const globalHome = { dir: dibsHome(), created: !globalExisted };
 		const agentSetup = await initAgent({ ...ctx, cwd: projectRoot(ctx.cwd) }, target, { consent: true, interactive: false });
 		const verification = doctor({ ...ctx, trusted: () => true }, !!v.global, target);
-		if (v.json) console.log(JSON.stringify({ file, agent: target, agentSetup, doctor: verification }));
+		if (v.json) console.log(JSON.stringify({ file, globalHome, agent: target, agentSetup, doctor: verification }));
 		else {
+			if (globalHome.created) console.log(`Created global dibs directory: ${globalHome.dir}`);
 			console.log(agentSetup.message);
 			if (agentSetup.changedPaths.length) console.log(`Files: ${agentSetup.changedPaths.join(", ")}`);
 			console.log(doctorText(verification));
@@ -95,7 +98,9 @@ try {
 		if (v["install-agent"] && !agent) throw new Error("Agent host unknown; use --agent with --install-agent before initialization");
 		const fromDex = v.from === "dex";
 		const imported = fromDex ? await readDexTasks(ctx) : [];
+		const globalExisted = globalHomeReady();
 		const file = initStore(ctx, !!v.global);
+		const globalHome = { dir: dibsHome(), created: !globalExisted };
 		const added = fromDex ? await mergeDexTasks(file, imported, settings({ ...ctx, trusted: () => true }, !!v.global).base) : 0;
 		const interactive = !v.yes && !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY;
 		const adapterChoice = v.adapter ?? (v.yes && settings({ ...ctx, trusted: () => true }, !!v.global).adapters.things?.sync === undefined ? "none" : undefined);
@@ -105,8 +110,9 @@ try {
 		const demoRun = await offerDemo({ consent: !!v.demo, interactive });
 		const verification = doctor({ ...ctx, trusted: () => true }, !!v.global, agent);
 		const agentInstruction = agentSetupInstruction(agent);
-		if (v.json) console.log(JSON.stringify({ file, ...(fromDex ? { imported: added } : {}), ...adapter, connection, agentSetup, agentInstruction, ...(demoRun ? { demo: demoRun } : {}), doctor: verification, ...(!verification.ok ? { verificationError: "Storage initialization completed but verification failed; saved state was not rolled back." } : {}) }));
+		if (v.json) console.log(JSON.stringify({ file, globalHome, ...(fromDex ? { imported: added } : {}), ...adapter, connection, agentSetup, agentInstruction, ...(demoRun ? { demo: demoRun } : {}), doctor: verification, ...(!verification.ok ? { verificationError: "Storage initialization completed but verification failed; saved state was not rolled back." } : {}) }));
 		else {
+			if (globalHome.created) console.log(`Created global dibs directory: ${globalHome.dir}`);
 			console.log(fromDex ? `Initialized ${file}; imported ${added} Dex tasks` : `Initialized ${file}`);
 			if (adapter.instruction) console.log(adapter.instruction);
 			console.log(connection.message);

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import type { Ctx } from "./ctx.ts";
 import { readThingsToken, validToken } from "./adapters/things/index.ts";
 import { agentName } from "./identity.ts";
-import { dibsHome, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
+import { dibsHome, globalHomeReady, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
 import { home } from "./util.ts";
 import { toTask } from "./todo.ts";
 import { agentChecks, detectAgent, type AgentHost } from "./agent-verification.ts";
@@ -29,7 +29,10 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		const file = s.file ? resolve(ctx.cwd, home(s.file)) : join(s.base, "todos", `${s.name}.todos.jsonl`);
 		const id = ctx.trusted() ? readConfig(s.local).id : undefined;
 		report.storage = { root: s.root, scope: s.scope, file, ...(id ? { projectId: id } : {}) };
-		add("config", "pass", `Configuration readable: ${join(dibsHome(), "config.json")}, ${join(s.local, "config.json")}, ${join(s.base, "config.json")} (absent configuration uses defaults)`);
+		const globalRoot = dibsHome();
+		const hasGlobal = globalHomeReady(globalRoot);
+		add("global-home", hasGlobal ? "pass" : s.scope === "temp" || s.file ? "warn" : "error", hasGlobal ? `Global dibs directory ready: ${globalRoot}` : `Global dibs directory missing or incomplete: ${globalRoot}. Run dibs init to create it.`);
+		add("config", "pass", `Configuration readable: ${join(globalRoot, "config.json")}, ${join(s.local, "config.json")}, ${join(s.base, "config.json")} (absent configuration uses defaults)`);
 		try {
 			accessSync(file, constants.R_OK | constants.W_OK);
 			const lines = readFileSync(file, "utf8").split("\n");
