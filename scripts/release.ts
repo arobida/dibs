@@ -7,9 +7,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 const dirs = ["packages/dibs", "plugins/pi", "plugins/opencode"];
 if ((await $`git status --porcelain`.text()).trim()) throw new Error("commit or stash your changes first");
 const { version } = JSON.parse(await readFile("packages/dibs/package.json", "utf8"));
-for (const f of [...dirs.slice(1).map((d) => `${d}/package.json`), "packages/dibs/jsr.json"]) {
+for (const f of [...dirs.slice(1).map((d) => `${d}/package.json`), "packages/dibs/jsr.json", "plugins/claude-code/.claude-plugin/plugin.json", "plugins/codex/plugin.json"]) {
 	const v = JSON.parse(await readFile(f, "utf8")).version;
 	if (v !== version) throw new Error(`${f} version ${v} does not match ${version}`);
+}
+const market = JSON.parse(await readFile(".claude-plugin/marketplace.json", "utf8"));
+for (const plugin of market.plugins ?? []) {
+	if (plugin.version !== version) throw new Error(`.claude-plugin/marketplace.json plugin ${plugin.name} version ${plugin.version} does not match ${version}`);
 }
 const tag = `v${version}`;
 const head = (await $`git rev-parse HEAD`.text()).trim();
@@ -44,6 +48,9 @@ const jsrLive = async (name: string, version: string) => {
 	return version in (meta.ok ? (await meta.json()).versions ?? {} : {});
 };
 
+
+// Rebuild before publishing so retries never ship stale artifacts
+await $`nub run build`;
 
 // core first: the agent packages depend on it
 for (const dir of dirs) {

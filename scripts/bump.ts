@@ -2,7 +2,16 @@
 import $ from "dax";
 import { readFile, writeFile } from "node:fs/promises";
 
-const files = ["packages/dibs/package.json", "plugins/pi/package.json", "plugins/opencode/package.json", "packages/dibs/jsr.json"];
+const files = [
+	"packages/dibs/package.json",
+	"plugins/pi/package.json",
+	"plugins/opencode/package.json",
+	"packages/dibs/jsr.json",
+	"plugins/claude-code/.claude-plugin/plugin.json",
+	"plugins/codex/plugin.json",
+];
+const marketplace = ".claude-plugin/marketplace.json";
+const allFiles = [...files, marketplace];
 const [inc] = process.argv.slice(2);
 if (!inc) throw new Error("usage: nub run bump <patch|minor|major|dev|x.y.z>");
 if ((await $`git status --porcelain`.text()).trim()) throw new Error("commit or stash your changes first");
@@ -32,8 +41,11 @@ for (const f of files) {
 	json.version = version;
 	await writeFile(f, `${JSON.stringify(json, null, 2)}\n`);
 }
-await $`git add ${files}`;
-await $`git commit -m ${`Release v${version}`} -- ${files}`;
+const market = JSON.parse(await readFile(marketplace, "utf8"));
+for (const plugin of market.plugins ?? []) plugin.version = version;
+await writeFile(marketplace, `${JSON.stringify(market, null, 2)}\n`);
+await $`git add ${allFiles}`;
+await $`git commit -m ${`Release v${version}`} -- ${allFiles}`;
 await $`git tag -a v${version} -m v${version}`;
 await $`git push --atomic origin HEAD ${`refs/tags/v${version}`}`;
 // --jsr reads the JSR token from the Keychain when JSR_TOKEN is unset

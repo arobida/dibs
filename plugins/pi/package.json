@@ -14,11 +14,23 @@
   "pi": {
     "extensions": [
       "./index.ts"
+    ],
+    "skills": [
+      "./skills"
     ]
   },
   "files": [
-    "index.ts"
+    "index.ts",
+    "skills/",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
+  "scripts": {
+    "prepack": "node -e \"const fs=require('node:fs'); fs.cpSync('../../packages/dibs/skills', 'skills', { recursive: true }); for (const f of ['CHANGELOG.md','LICENSE']) if (fs.existsSync('../../'+f)) fs.copyFileSync('../../'+f, f)\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@dibs.ai/dibs": "workspace:*"
   },

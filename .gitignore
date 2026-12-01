@@ -6,4 +6,7 @@ lib/
 packages/dibs/README.md
 packages/dibs/CHANGELOG.md
 packages/dibs/LICENSE
+plugins/pi/skills/
+plugins/pi/CHANGELOG.md
+plugins/pi/LICENSE
 .tmp/
