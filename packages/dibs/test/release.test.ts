@@ -18,7 +18,10 @@ function fixture(version = "1.0.0") {
 	git("config", "commit.gpgsign", "false");
 	git("config", "tag.gpgsign", "false");
 	git("config", "core.fsmonitor", "false");
-	for (const d of ["packages/dibs", "plugins/pi", "plugins/opencode"]) { mkdirSync(join(dir, d), { recursive: true }); writeFileSync(join(dir, d, "package.json"), JSON.stringify({ name: `test-${d}`, version })); }
+	for (const d of ["packages/dibs", "plugins/pi", "plugins/opencode"]) {
+		mkdirSync(join(dir, d), { recursive: true });
+		writeFileSync(join(dir, d, "package.json"), JSON.stringify({ name: `@test/${d.replaceAll("/", "-")}`, version }));
+	}
 	writeFileSync(join(dir, "packages/dibs/jsr.json"), JSON.stringify({ name: "@test/package", version }));
 	mkdirSync(join(dir, "plugins/claude-code/.claude-plugin"), { recursive: true });
 	writeFileSync(join(dir, "plugins/claude-code/.claude-plugin/plugin.json"), JSON.stringify({ name: "dibs", version }));
@@ -81,4 +84,34 @@ test("release allows a dev prerelease without a CHANGELOG.md section", () => {
 	writeFileSync(join(dir, "CHANGELOG.md"), "# Changelog\n\n## 1.0.0\n\n- Stable\n");
 	git("commit", "-qam", "no dev changelog entry");
 	expect(run().stderr).toContain("v1.0.1-dev.0 does not point to HEAD");
+});
+
+test("release dry-run plans publishes when the tag matches HEAD on origin", () => {
+	const { git, run } = fixture("1.0.1-dev.0");
+	const remote = mkdtempSync(join(tmpdir(), "dibs-remote-"));
+	dirs.push(remote);
+	execFileSync("git", ["init", "--bare", "-q", remote]);
+	git("remote", "add", "origin", remote);
+	git("tag", "v1.0.1-dev.0");
+	git("push", "-q", "origin", "HEAD", "refs/tags/v1.0.1-dev.0");
+	const result = run("--dry-run");
+	expect(result.status).toBe(0);
+	expect(result.stdout).toContain("release dry-run: v1.0.1-dev.0");
+	expect(result.stdout).toContain("npm dist-tag dev");
+	expect(result.stdout).toMatch(/would publish --tag dev|already live/);
+});
+
+test("release rejects a stable tag that is not on origin/main", () => {
+	const { git, run } = fixture("1.0.0");
+	const remote = mkdtempSync(join(tmpdir(), "dibs-remote-"));
+	dirs.push(remote);
+	execFileSync("git", ["init", "--bare", "-q", remote]);
+	git("remote", "add", "origin", remote);
+	git("branch", "-M", "main");
+	git("push", "-q", "origin", "main");
+	git("checkout", "-qb", "feature");
+	git("commit", "--allow-empty", "-qm", "feature only");
+	git("tag", "v1.0.0");
+	git("push", "-q", "origin", "HEAD", "refs/tags/v1.0.0");
+	expect(run().stderr).toContain("must be reachable from origin/main");
 });

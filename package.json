@@ -15,6 +15,7 @@
     "build:agent": "nub scripts/build-agent.ts",
     "changelog": "nub scripts/changelog.ts",
     "release": "nub scripts/release.ts",
+    "release:check": "nub scripts/release.ts --dry-run",
     "bump": "nub scripts/bump.ts"
   },
   "devDependencies": {
