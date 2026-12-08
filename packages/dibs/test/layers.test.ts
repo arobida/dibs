@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 
 const plugins = "../../plugins";
 const ts = (dir: string): string[] => readdirSync(dir).filter((n) => n !== "node_modules").flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? ts(p) : p.endsWith(".ts") ? [p] : []; });
-const imports = (f: string) => [...readFileSync(f, "utf8").matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)].map((m) => m[1]);
+const imports = (f: string) => [...readFileSync(f, "utf8").matchAll(/(?:^|[^\w$"'])(?:from\s+|import\()\s*["']([^"']+)["']/gm)].map((m) => m[1]);
 
 test("src/core imports no host, agent or CLI code", () => {
 	for (const f of ts("src/core")) for (const i of imports(f)) expect([f, /@earendil-works|^typebox|plugins|src\/cli|\/cli\//.test(i)]).toEqual([f, false]);
@@ -34,5 +34,5 @@ test("src/core never resolves into agents or src/cli", () => {
 });
 
 test("src/cli imports only src/core, node and the MCP SDK", () => {
-	for (const f of ts("src/cli")) for (const i of imports(f)) expect([f, i.startsWith("node:") || i.startsWith("@modelcontextprotocol/") || i === "zod" || /^\.\.\/core\//.test(i) || i === "./mcp.ts"]).toEqual([f, true]);
+	for (const f of ts("src/cli")) for (const i of imports(f)) expect([f, i.startsWith("node:") || i.startsWith("@modelcontextprotocol/") || i === "zod" || /^\.\.\/core\//.test(i) || i === "./mcp.ts" || i === "./help.ts"]).toEqual([f, true]);
 });

@@ -9,7 +9,7 @@ dibs needs [Node.js](https://nodejs.org) 20 or later. Install the CLI globally, 
 ```sh
 npm i -g @dibs.ai/dibs
 dibs init -y
-dibs setup <pi|claude-code|codex|opencode|cursor>
+dibs setup <pi|claude-code|codex|opencode|cursor> --yes
 ```
 
 You can also run the CLI without installing it:
@@ -38,31 +38,35 @@ Pi loads dibs as a library. Other agents run `dibs mcp` when installed globally,
 
 ```sh
 dibs --help
+dibs create --help
 ```
+
+Root help lists commands in one screen. `dibs <command> --help` shows that command's options and Examples. Agents should pass `dibs init -y` or `--json` so init never prompts.
 
 | Command | Effect |
 |---|---|
-| `init [-y\|--yes] [--from dex] [--adapter things\|none] [--connect] [--install-agent] [--demo]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); `-y` accepts non-interactive defaults and disables Things unless configured; `--from dex` imports Dex tasks once |
-| `setup [pi\|claude-code\|codex\|opencode\|cursor] [--list]` | List agent setup status or configure a coding agent integration and run doctor |
-| `demo [--agents 1\|3] [--dir path]` | Set up the I ❤️‍🔥 DIBS demo (see [Try the demo](#try-the-demo)) |
+| `init [-y\|--yes] [--from dex] [--adapter things\|none] [--connect] [--install-agent] [--demo] [--dry-run]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); `-y` accepts non-interactive defaults and disables Things unless configured; `--from dex` imports Dex tasks once |
+| `setup [pi\|claude-code\|codex\|opencode\|cursor] [--list] [--yes] [--dry-run]` | List agent setup status (`--list`) or configure a coding agent (`--yes` required to write) and run doctor |
+| `demo [--agents 1\|3] [--dir path] [--dry-run]` | Set up the I ❤️‍🔥 DIBS demo (see [Try the demo](#try-the-demo)) |
 | `doctor [--agent <host>]` | Read-only installation and storage checks; warnings exit 0, errors exit 1 |
 | `list [--query q] [--human u\|me]` | List tasks |
 | `ready [--human u\|me]` | List tasks with no open blockers |
-| `create <name> [--description d] [--parent id] [--blocked-by a,b] [--human u]` | Create a task |
-| `start <id> [--force]`, `complete <id> [--result r] [--force]` | Change status; `start` and `complete` refuse a task another live owner claimed unless `--force` is given |
-| `edit <id> [--name n] [--description d] [--blocked-by a,b] [--human u]` | Edit a task; `--human ""` clears the human |
-| `import <file>`, `export [file]` | Read or write todo.txt |
-| `sync` | Sync with the adapters enabled in config; an adapter that another process is syncing prints `skipped` and is not waited for |
-| `wait <id...> [--timeout s]` | Block until the tasks complete (default 600 s); exit 2 if any are still open |
-| `link <id>`, `resolve <url>` | Make or follow a `dibs://<project-id>/<task-id>` link; `resolve` also accepts the `[name](dibs://...)` Markdown that `link` prints |
+| `create [<name>] [--name n] [--description d] [--parent id] [--blocked-by a,b] [--human u] [--idempotency-key k]` | Create a task; `--name` matches the positional; the same `--idempotency-key` returns the existing task |
+| `start [<id>] [--id id] [--force]`, `complete [<id>] [--id id] [--result r] [--force]` | Change status; re-`start` / re-`complete` under the same claim is a no-op unless `--force` updates a completed result; refuse another live owner's claim unless `--force` |
+| `edit [<id>] [--id id] [--name n] [--description d] [--blocked-by a,b] [--human u]` | Edit a task; `--human ""` clears the human |
+| `import [<file>\|--stdin\|-]`, `export [file]` | Read or write todo.txt; `--stdin` or `-` imports from a pipe; export never overwrites a file |
+| `sync [--dry-run]` | Sync with the adapters enabled in config; an adapter that another process is syncing prints `skipped` and is not waited for |
+| `wait [<id...>] [--id id] [--timeout s]` | Block until the tasks complete (default 600 s); exit 2 if any are still open; `--json` includes `elapsed_seconds` |
+| `link [<id>] [--id id]`, `resolve [<url>] [--target url]` | Make or follow a `dibs://<project-id>/<task-id>` link; `resolve` also accepts the `[name](dibs://...)` Markdown that `link` prints |
 | `panel [current\|project\|completed] [--mine a,b]` | Print the task panel |
 | `mcp` | Serve the task tools over MCP (stdio) |
-| `scope project\|global`, `migrate .dibs\|.agents/dibs` | Move the store (see [Storage](#storage)) |
-| `-v, --version`, `-h, --help` | Print the version or usage summary |
+| `task <list\|ready\|create\|start\|complete\|edit\|wait> …` | Alias for the flat task verbs (MCP tools use `todo_*` names) |
+| `scope [project\|global] [--target …] [--yes] [--dry-run]`, `migrate [.dibs\|.agents/dibs] [--target …] [--yes] [--dry-run]` | Move the store (see [Storage](#storage)); only `.dibs` / `.agents/dibs` for migrate; `--yes` applies, `--dry-run` previews |
+| `-v, --version`, `-h, --help` | Print the version, root command list, or per-command help with Examples |
 
 To tie code or docs to a task, put the link in a one-line comment with a reason: `// @ref dibs://<project-id>/<task-id> - waits on the retry fix`. `dibs doctor` scans git-tracked files for `dibs://` links and warns about any link whose project or task is gone, whose project moved, or whose task is completed.
 
-Every command takes `--global` (use this project's store under `~/.dibs/projects/`) and `--json`. `--agent <host>` selects the host for init setup and doctor checks without changing `DIBS_AGENT` creator identity. Ids accept a unique prefix: `start a1b` works when only one id starts with `a1b`.
+Every command takes `--global` (use this project's store under `~/.dibs/projects/`) and `--json`. Mutation commands (`create`, `start`, `complete`, `edit`, `link`, and others) emit stable JSON objects when `--json` is set, so agents can chain with `jq` instead of parsing prose. `--agent <host>` selects the host for init setup and doctor checks without changing `DIBS_AGENT` creator identity. Ids accept a unique prefix: `start a1b` works when only one id starts with `a1b`.
 
 The CLI finds the project by walking up from the current directory to the nearest folder that holds a `.dibs/`, `.agents/dibs/` or `.pi-do/` folder, so commands work from any subfolder. The home folder and `~/.dibs` never count. That folder is the project for trust, the store, the project name and registration. `DIBS_TRUST=1` trusts the current directory without such a folder. An untrusted directory gets the temp store.
 
@@ -145,7 +149,7 @@ Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) lin
 
 The project's `config.json` holds its id and its settings, and stays in the project in both scopes. The id keys the project's record in `~/.dibs/projects/projects.jsonl` (`id`, `name`, `path`, `scope`, `created`). Only `global` scope creates a folder under `~/.dibs/projects/`.
 
-`scope project|global` moves the `todos/` and `sync/` folders between the project and `~/.dibs/projects/<name>.<id>/`. `migrate .dibs|.agents/dibs` moves the whole project store folder. Both run only in trusted projects and refuse to overwrite existing todos.
+`scope project|global` moves the `todos/` and `sync/` folders between the project and `~/.dibs/projects/<name>.<id>/`. `migrate .dibs|.agents/dibs` moves the whole project store folder and rejects any other target. Both run only in trusted projects, refuse to overwrite existing todos, preview with `--dry-run`, and require `--yes` on the CLI to apply.
 
 ## Configuration
 

@@ -49,9 +49,12 @@ test("unknown command and missing arg exit 1 on stderr", () => {
 	const cwd = mkdtempSync(join(tmpdir(), "dibs-cli-"));
 	const r = run(cwd, "bogus");
 	expect(r.code).toBe(1);
-	expect(r.err).toContain("Unknown command");
-	expect(run(cwd, "start").code).toBe(1);
+	expect(r.err).toContain("Unknown command: bogus. See: dibs --help");
+	const missing = run(cwd, "start");
+	expect(missing.code).toBe(1);
+	expect(missing.err).toContain("dibs start <id>");
 	expect(run(cwd, "--help").out).toContain("usage:");
+	expect(run(cwd, "doctor", "--help").out).toContain("dibs doctor");
 });
 
 test("untrusted dir writes to the temp store, not cwd", () => {
