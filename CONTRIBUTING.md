@@ -122,6 +122,19 @@ On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHAN
 - Local JSR on Linux/CI: set `JSR_TOKEN` (Keychain lookup is macOS-only).
 - CI: repository secrets `NPM_TOKEN` and `JSR_TOKEN`.
 
+### Agent plugins in a release
+
+`bump` keeps one version across core and the agent surfaces below. Only the npm packages are uploaded to a registry. Claude Code and Codex manifests are version-checked; Cursor has no versioned package in the bump list.
+
+| Surface | Artifact | `bump` versions it? | `release` / CI publishes it? | How users install it |
+|---|---|---|---|---|
+| Core | `@dibs.ai/dibs` (npm + JSR) | yes | yes | `npm i -g @dibs.ai/dibs` or `npx @dibs.ai/dibs@…` |
+| Pi | `@dibs.ai/pi` (npm) | yes | yes | `pi install npm:@dibs.ai/pi` or `dibs setup pi` |
+| OpenCode TUI panel | `@dibs.ai/opencode` (npm) | yes | yes | Add `"plugins": ["@dibs.ai/opencode"]` to `cli.json` ([plugins/opencode/README.md](plugins/opencode/README.md)). `dibs setup opencode` installs skill + MCP only; it does not write `cli.json` |
+| Claude Code | marketplace + `plugins/claude-code` | yes (`plugin.json`, `.claude-plugin/marketplace.json`) | no npm; stable GitHub Releases attach a `dibs-claude-code-<version>.tar.gz` built by `nub run build:agent claude-code` | `/plugin install dibs --marketplace arobida/dibs`, or install from the release tarball / `dist/claude-code` |
+| Codex | `plugins/codex/plugin.json` | yes | no registry publish | `dibs setup codex`, or `nub run build:agent codex` for a local plugin root |
+| Cursor | skill + MCP via setup | no | no | `dibs setup cursor` copies the shared skill and MCP config from core |
+
 Configs point `$schema` at `https://raw.githubusercontent.com/arobida/dibs/v<version>/packages/dibs/schema.json` ([`packages/dibs/src/core/store.ts`](packages/dibs/src/core/store.ts)), the release tag, so that URL returns 404 until the tag is pushed.
 
 ## Documentation
