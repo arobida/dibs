@@ -10,7 +10,7 @@ Run `dibs setup claude-code`, or install directly inside Claude Code:
 /plugin install dibs --marketplace arobida/dibs
 ```
 
-That needs Claude Code 2.1.275 or later. On older versions, run `/plugin marketplace add arobida/dibs`, then `/plugin install dibs@dibs`. The remote install ships the skill and the MCP tools but not the task panel.
+That needs Claude Code 2.1.275 or later. On older versions, run `/plugin marketplace add arobida/dibs`, then `/plugin install dibs@dibs`. The remote install ships the skill and the MCP tools but not the task panel. Stable GitHub Releases also attach `dibs-claude-code-<version>.tar.gz` (the `nub run build:agent claude-code` tree) for offline or local marketplace installs.
 
 To install from a checkout, with the panel:
 

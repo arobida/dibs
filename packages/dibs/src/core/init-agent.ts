@@ -94,7 +94,12 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 				changedPaths.push(path);
 			}
 		}
-		return result("configured", `Setup commands/files completed; not proof of installed or runtime tools. ${agent === "pi" ? "Run /reload in Pi" : `Restart ${agent}`}. ${["codex", "cursor", "opencode"].includes(agent) ? "Skill and MCP setup only; no native panel installed." : ""}`);
+		const panelHint = agent === "opencode"
+			? " Skill and MCP setup only; no TUI panel. Add {\"plugins\":[\"@dibs.ai/opencode\"]} to cli.json for the panel (see plugins/opencode/README.md)."
+			: ["codex", "cursor"].includes(agent)
+				? " Skill and MCP setup only; no native panel installed."
+				: "";
+		return result("configured", `Setup commands/files completed; not proof of installed or runtime tools. ${agent === "pi" ? "Run /reload in Pi" : `Restart ${agent}`}.${panelHint}`);
 	} catch (error: any) {
 		const missing = error?.code === 127 ? " Executable not found on PATH." : "";
 		return result("error", `Agent setup failed during ${command}.${missing} Check executable availability, permissions and host security prompts, then retry with --install-agent. Subprocess output withheld. Existing conflicting or malformed configuration was not replaced. Storage initialization was saved; no rollback performed.`);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Release docs list which agent plugins npm/CI publish, and which ship only as versioned manifests or setup copies. Stable GitHub Releases attach a Claude Code `build:agent` tarball. `dibs setup opencode` states that the TUI panel still needs a manual `cli.json` `plugins` entry.
 - Runs on Node 20 or later (`engines.node` is `>=20`).
 - `dibs setup [pi|claude-code|codex|opencode|cursor] [--list]`: lists agent setup status, or configures one agent and runs `doctor`.
 - `dibs init -y` (`--yes`) accepts non-interactive defaults and leaves Things off unless already configured.

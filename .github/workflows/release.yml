@@ -88,6 +88,17 @@ jobs:
           fi
           nub scripts/release.ts --jsr
 
+      - name: Build Claude Code plugin artifact
+        id: claude_artifact
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: |
+          nub run build:agent claude-code
+          version=$(node -p "require('./packages/dibs/package.json').version")
+          mkdir -p dist/artifacts
+          archive="dist/artifacts/dibs-claude-code-${version}.tar.gz"
+          tar -C dist -czf "$archive" claude-code
+          echo "path=${archive}" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release for stable tags
         if: ${{ !contains(steps.tag.outputs.name, '-') && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         uses: softprops/action-gh-release@v2
@@ -97,3 +108,4 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+          files: ${{ steps.claude_artifact.outputs.path }}
