@@ -22,25 +22,7 @@ import { runFile, waitTasks } from "../core/tasks.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import type { Ctx } from "../core/ctx.ts";
 import { panel, panelText, views, type View } from "../core/panel.ts";
-
-const usage = `usage: dibs [--global] [--json] [--agent pi|claude-code|codex|opencode|cursor] <command>
-  list [--query q] [--human u|me] | ready [--human u|me]
-  create <name> [--description d] [--parent id] [--blocked-by a,b] [--human u]
-  start <id> [--force] | complete <id> [--result r] [--force]
-  edit <id> [--name n] [--description d] [--blocked-by a,b] [--human u ("" clears)]
-  init [-y|--yes] [--from dex] [--adapter things|none] [--connect] [--install-agent] [--demo]   initialize an empty project store or copy Dex tasks once
-  setup [pi|claude-code|codex|opencode|cursor] [--list]   list or configure a coding agent integration
-  import <file> | export [file]
-  demo [--agents 1|3] [--dir path]   set up the I ❤️‍🔥 DIBS demo in a throwaway folder
-  doctor                    verify installation without writes or external contacts
-  sync                      sync enabled adapters (things)
-  link <id> | resolve <url>
-  panel [current|project|completed] [--mine a,b]   task panel text (--json: rows)
-  wait <id...> [--timeout s]   block until tasks complete (exit 2 if still open)
-  mcp                       serve the task tools over MCP (stdio)
-  scope project|global | migrate .dibs|.agents/dibs
-  -v, --version | -h, --help
-env: DIBS_AGENT names the creator; DIBS_USER sets your GitHub user; DIBS_TRUST=1 trusts cwd; DIBS_SESSION overrides the session id`;
+import { commandHelp, commands, rootHelp } from "./help.ts";
 
 const cwd = process.cwd();
 const ctx: Ctx = {
@@ -55,14 +37,86 @@ const ctx: Ctx = {
 };
 
 const cliClaim = `cli:${process.env.DIBS_SESSION ?? agentName()}`;
+
+const globalFlags = new Set(["install-agent", "yes", "list", "demo", "agents", "dir", "connect", "agent", "adapter", "from", "global", "json", "help", "version", "query", "description", "parent", "blocked-by", "human", "name", "result", "mine", "force", "timeout", "dry-run", "stdin", "id", "target", "idempotency-key"]);
+
+const commandFlags: Record<string, Set<string>> = {
+	list: new Set(["query", "human", "json", "global", "agent"]),
+	ready: new Set(["human", "json", "global", "agent"]),
+	create: new Set(["name", "description", "parent", "blocked-by", "human", "idempotency-key", "json", "global", "agent"]),
+	start: new Set(["id", "force", "json", "global", "agent"]),
+	complete: new Set(["id", "result", "force", "json", "global", "agent"]),
+	edit: new Set(["id", "name", "description", "blocked-by", "human", "json", "global", "agent"]),
+	init: new Set(["yes", "from", "adapter", "connect", "install-agent", "demo", "dry-run", "json", "global", "agent"]),
+	setup: new Set(["list", "yes", "dry-run", "json", "global", "agent"]),
+	import: new Set(["stdin", "json", "global", "agent"]),
+	export: new Set(["json", "global", "agent"]),
+	demo: new Set(["agents", "dir", "dry-run", "json", "global", "agent"]),
+	doctor: new Set(["json", "global", "agent"]),
+	sync: new Set(["dry-run", "json", "global", "agent"]),
+	link: new Set(["id", "json", "global", "agent"]),
+	resolve: new Set(["target", "json", "global", "agent"]),
+	panel: new Set(["mine", "json", "global", "agent"]),
+	wait: new Set(["id", "timeout", "json", "global", "agent"]),
+	mcp: new Set(["global", "agent"]),
+	scope: new Set(["target", "yes", "dry-run", "json", "global", "agent"]),
+	migrate: new Set(["target", "yes", "dry-run", "json", "global", "agent"]),
+	task: new Set([...globalFlags]),
+};
+
+const taskAliases = new Set(["list", "ready", "create", "start", "complete", "edit", "wait"]);
+
 try {
-	const { values: v, positionals: [cmd, arg, ...rest] } = parseArgs({
+	const { values: v, positionals } = parseArgs({
 		allowPositionals: true,
-		options: { "install-agent": { type: "boolean" }, yes: { type: "boolean", short: "y" }, list: { type: "boolean" }, demo: { type: "boolean" }, agents: { type: "string" }, dir: { type: "string" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" }, global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" }, name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" } },
+		options: {
+			"install-agent": { type: "boolean" }, yes: { type: "boolean", short: "y" }, list: { type: "boolean" }, demo: { type: "boolean" },
+			agents: { type: "string" }, dir: { type: "string" }, connect: { type: "boolean" }, agent: { type: "string" }, adapter: { type: "string" }, from: { type: "string" },
+			global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+			query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" },
+			name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" },
+			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" },
+		},
 	});
 	if (v.version) { console.log(version); process.exit(0); }
-	if (v.help || !cmd) { console.log(usage); process.exit(0); }
+
+	let [cmd, arg, ...rest] = positionals;
+	if (cmd === "task") {
+		if (!arg || v.help) { console.log(commandHelp("task")); process.exit(0); }
+		if (!taskAliases.has(arg)) throw new Error(`Unknown task command: ${arg}. Use: ${[...taskAliases].join(", ")}`);
+		cmd = arg;
+		arg = rest[0];
+		rest = rest.slice(1);
+	}
+
+	if (!cmd) { console.log(rootHelp()); process.exit(0); }
+	if (v.help) {
+		const text = commandHelp(cmd);
+		if (!text) throw new Error(`Unknown command: ${cmd}. See: dibs --help`);
+		console.log(text);
+		process.exit(0);
+	}
+	if (!(commands as readonly string[]).includes(cmd) && cmd !== "task") throw new Error(`Unknown command: ${cmd}. See: dibs --help`);
+
+	const allowed = commandFlags[cmd] ?? new Set<string>();
+	for (const key of Object.keys(v)) {
+		if (v[key as keyof typeof v] === undefined) continue;
+		if (key === "help" || key === "version") continue;
+		if (!allowed.has(key) && globalFlags.has(key)) throw new Error(`Unknown flag for ${cmd}: --${key}\n  See: dibs ${cmd} --help`);
+	}
+
 	const agent = detectAgent(v.agent);
+	const needArg = (label: string, example: string, hint?: string) => {
+		const value = label === "id" ? (v.id ?? arg) : label === "target" ? (v.target ?? arg) : label === "name" ? (v.name ?? arg) : arg;
+		if (value !== undefined && value !== "") return value;
+		throw new Error(`${cmd} needs ${label === "id" ? "a task id" : label === "name" ? "a name" : label === "target" ? "a target" : "an argument"}.\n  ${example}${hint ? `\n  ${hint}` : ""}`);
+	};
+	const out = (s: string) => console.log(s);
+	const requireYes = (example: string) => {
+		if (v["dry-run"] || v.yes) return;
+		throw new Error(`${cmd} needs --yes to apply changes (or --dry-run to preview).\n  ${example}`);
+	};
+
 	if (cmd === "setup") {
 		if (v.list || (!arg && !v.agent)) {
 			const root = projectRoot(ctx.cwd);
@@ -73,11 +127,17 @@ try {
 			});
 			if (v.json) console.log(JSON.stringify({ agents: rows }));
 			else {
-				for (const r of rows) console.log(`${r.configured ? "[configured]" : "[not set up]"} ${r.agent}  (dibs setup ${r.agent})`);
+				for (const r of rows) console.log(`${r.configured ? "[configured]" : "[not set up]"} ${r.agent}  (dibs setup ${r.agent} --yes)`);
 			}
 			process.exit(0);
 		}
 		const target = detectAgent(arg ?? v.agent);
+		if (v["dry-run"]) {
+			const preview = { action: "setup", agent: target, dry_run: true, next: `dibs setup ${target} --yes` };
+			out(v.json ? JSON.stringify(preview) : `Would configure agent ${target}.\n  dibs setup ${target} --yes`);
+			process.exit(0);
+		}
+		requireYes(`dibs setup ${target} --yes`);
 		const globalExisted = globalHomeReady();
 		const file = initStore(ctx, !!v.global);
 		const globalHome = { dir: dibsHome(), created: !globalExisted };
@@ -96,6 +156,20 @@ try {
 		if (v.from !== undefined && v.from !== "dex") throw new Error("Unsupported init source; use --from=dex");
 		if (v.adapter !== undefined && v.adapter !== "things" && v.adapter !== "none") throw new Error("Unsupported init adapter; use --adapter things or --adapter none");
 		if (v["install-agent"] && !agent) throw new Error("Agent host unknown; use --agent with --install-agent before initialization");
+		if (v["dry-run"]) {
+			const preview = {
+				action: "init",
+				dry_run: true,
+				from: v.from ?? null,
+				adapter: v.adapter ?? null,
+				connect: !!v.connect,
+				install_agent: !!v["install-agent"],
+				demo: !!v.demo,
+				agent: agent ?? null,
+			};
+			out(v.json ? JSON.stringify(preview) : `Would initialize store${v.from ? " from dex" : ""}${v.adapter ? `; adapter ${v.adapter}` : ""}${v["install-agent"] ? `; install agent ${agent}` : ""}${v.demo ? "; run demo" : ""}.\n  dibs init -y`);
+			process.exit(0);
+		}
 		const fromDex = v.from === "dex";
 		const imported = fromDex ? await readDexTasks(ctx) : [];
 		const globalExisted = globalHomeReady();
@@ -125,6 +199,12 @@ try {
 	}
 	if (cmd === "demo") {
 		if (v.agents !== undefined && v.agents !== "1" && v.agents !== "3") throw new Error("--agents must be 1 or 3");
+		if (v["dry-run"]) {
+			const dir = v.dir ? resolve(cwd, home(v.dir)) : "(default temp dir)";
+			const preview = { action: "demo", dry_run: true, agents: v.agents === "3" ? 3 : 1, dir };
+			out(v.json ? JSON.stringify(preview) : `Would set up demo with ${preview.agents} agent(s) in ${dir}.\n  dibs demo --agents ${preview.agents}${v.dir ? ` --dir ${v.dir}` : ""}`);
+			process.exit(0);
+		}
 		const r = await demo({ dir: v.dir && resolve(cwd, home(v.dir)), agents: v.agents === "3" ? 3 : 1 });
 		console.log(v.json ? JSON.stringify(r) : demoText(r));
 		process.exit(0);
@@ -134,13 +214,37 @@ try {
 		console.log(v.json ? JSON.stringify(report) : doctorText(report));
 		process.exit(report.ok ? 0 : 1);
 	}
-	const need = () => arg ?? (() => { throw new Error(`${cmd} needs an argument`); })();
-	const out = (s: string) => console.log(s);
 	if (cmd === "mcp") await (await import("./mcp.ts")).serveMcp(ctx);
-	else if (cmd === "link") out(link(ctx, need()));
-	else if (cmd === "resolve") out(resolveLink(need()));
-	else if (cmd === "scope") out(await setScope(ctx, need()));
-	else if (cmd === "migrate") out(await migrate(ctx, need()));
+	else if (cmd === "link") {
+		const id = needArg("id", "dibs link <id>", "List ids: dibs ready --json");
+		const text = link(ctx, id);
+		out(v.json ? JSON.stringify({ action: "link", id, link: text }) : text);
+	}
+	else if (cmd === "resolve") {
+		const url = needArg("target", "dibs resolve <url>");
+		const text = resolveLink(url);
+		out(v.json ? JSON.stringify({ action: "resolve", url, text }) : text);
+	}
+	else if (cmd === "scope") {
+		const scope = needArg("target", "dibs scope project|global --yes");
+		if (scope !== "project" && scope !== "global") throw new Error(`Invalid scope: ${scope} (use project or global)`);
+		if (v["dry-run"]) out(v.json ? JSON.stringify({ action: "scope", target: scope, dry_run: true, message: await setScope(ctx, scope, { dryRun: true }) }) : await setScope(ctx, scope, { dryRun: true }));
+		else {
+			requireYes(`dibs scope ${scope} --yes`);
+			const message = await setScope(ctx, scope);
+			out(v.json ? JSON.stringify({ action: "scope", target: scope, message }) : message);
+		}
+	}
+	else if (cmd === "migrate") {
+		const target = needArg("target", "dibs migrate .dibs|.agents/dibs --yes");
+		if (target !== ".dibs" && target !== ".agents/dibs") throw new Error(`migrate target must be .dibs or .agents/dibs\n  dibs migrate .agents/dibs --yes`);
+		if (v["dry-run"]) out(v.json ? JSON.stringify({ action: "migrate", target, dry_run: true, message: await migrate(ctx, target, { dryRun: true }) }) : await migrate(ctx, target, { dryRun: true }));
+		else {
+			requireYes(`dibs migrate ${target} --yes`);
+			const message = await migrate(ctx, target);
+			out(v.json ? JSON.stringify({ action: "migrate", target, message }) : message);
+		}
+	}
 	else if (cmd === "panel") {
 		const view = (arg ?? "project") as View;
 		if (!views.includes(view)) throw new Error(`panel view must be one of ${views.join(", ")}`);
@@ -149,18 +253,30 @@ try {
 		out(v.json ? JSON.stringify(p) : panelText(p));
 	}
 	else if (cmd === "wait") {
+		const ids = [v.id, arg, ...rest].filter((x): x is string => !!x);
+		if (!ids.length) throw new Error(`wait needs a task id.\n  dibs wait <id>\n  List ids: dibs ready --json`);
 		const secs = v.timeout === undefined ? 600 : Number(v.timeout);
 		if (!(secs >= 0)) throw new Error("--timeout needs a number of seconds");
 		if (secs > 2147483) throw new Error("--timeout must be at most 2147483 seconds");
-		const r = await waitTasks(storeFile(ctx, settings(ctx, v.global)), [need(), ...rest], { timeoutMs: secs * 1000 });
+		const r = await waitTasks(storeFile(ctx, settings(ctx, v.global)), ids, { timeoutMs: secs * 1000 });
 		if (v.json) out(JSON.stringify(r));
 		else { for (const t of r.done) out(`[x] ${t.id} ${t.name} — ${t.result ?? "Completed"}`); if (r.open.length) out(`still open: ${r.open.join(", ")}`); }
 		if (r.open.length) process.exit(2);
 	}
 	else if (cmd === "sync") {
-		const s = settings(ctx, v.global), res = await syncAll(ctx, s, storeFile(ctx, s));
-		for (const r of res) (r.error ? console.error : out)(r.error ? `${r.name}: sync failed: ${(r.error as Error).message ?? r.error}` : r.skipped ? `${r.name}: skipped, another process is syncing` : `${r.name}: synced`);
-		if (!res.length) out("no adapters enabled");
+		const s = settings(ctx, v.global);
+		if (v["dry-run"]) {
+			const names = Object.entries(s.adapters ?? {}).filter(([, a]) => (a as { sync?: boolean })?.sync).map(([name]) => name);
+			const preview = { action: "sync", dry_run: true, adapters: names };
+			out(v.json ? JSON.stringify(preview) : names.length ? `Would sync: ${names.join(", ")}` : "Would sync: no adapters enabled");
+			process.exit(0);
+		}
+		const res = await syncAll(ctx, s, storeFile(ctx, s));
+		if (v.json) out(JSON.stringify({ action: "sync", results: res }));
+		else {
+			for (const r of res) (r.error ? console.error : out)(r.error ? `${r.name}: sync failed: ${(r.error as Error).message ?? r.error}` : r.skipped ? `${r.name}: skipped, another process is syncing` : `${r.name}: synced`);
+			if (!res.length) out("no adapters enabled");
+		}
 		if (res.some((r) => r.error)) process.exit(1);
 	}
 	else {
@@ -169,24 +285,45 @@ try {
 		const who = v.human === "me" ? await ghUser(ctx) ?? (() => { throw new Error("Cannot resolve --human me: set DIBS_USER or git config github.user"); })() : v.human;
 		if (cmd === "list") args = ["list", ...opt("query"), ...(who === undefined ? [] : ["--human", who])];
 		else if (cmd === "ready") args = ["ready", ...(who === undefined ? [] : ["--human", who])];
-		else if (cmd === "create") { checkName(need()); args = ["create", arg, ...opt("description"), ...opt("parent"), ...opt("blocked-by"), "--created-by", agentName(), "--claim", cliClaim, "--human", who ?? await ghUser(ctx) ?? ""]; }
+		else if (cmd === "create") {
+			const name = needArg("name", `dibs create --name "<name>"`, `Or: dibs create "<name>"`);
+			checkName(name);
+			args = ["create", name, ...opt("description"), ...opt("parent"), ...opt("blocked-by"), ...opt("idempotency-key"), "--created-by", agentName(), "--claim", cliClaim, "--human", who ?? await ghUser(ctx) ?? ""];
+		}
 		else if (cmd === "edit") {
 			if (!v.name && v.description === undefined && v["blocked-by"] === undefined && v.human === undefined) throw new Error("edit needs --name, --description, --blocked-by or --human");
-			args = ["edit", need(), ...opt("name"), ...opt("description"), ...opt("blocked-by"), ...(who === undefined ? [] : ["--human", who])];
+			args = ["edit", needArg("id", "dibs edit <id> --name <n>", "List ids: dibs list --json"), ...opt("name"), ...opt("description"), ...opt("blocked-by"), ...(who === undefined ? [] : ["--human", who])];
 		}
-		else if (cmd === "start") args = ["start", need(), "--claim", cliClaim, ...(v.force ? ["--force"] : [])];
-		else if (cmd === "complete") args = ["complete", need(), "--result", v.result || "Completed", "--claim", cliClaim, "--completed-by", agentName(), ...(v.force ? ["--force"] : [])];
-		else if (cmd === "import") args = ["import", readFileSync(resolve(cwd, home(need())), "utf8")];
+		else if (cmd === "start") args = ["start", needArg("id", "dibs start <id>", "List ids: dibs ready --json"), "--claim", cliClaim, ...(v.force ? ["--force"] : [])];
+		else if (cmd === "complete") args = ["complete", needArg("id", "dibs complete <id> --result <r>", "List ids: dibs list --json"), "--result", v.result || "Completed", "--claim", cliClaim, "--completed-by", agentName(), ...(v.force ? ["--force"] : [])];
+		else if (cmd === "import") {
+			let text: string;
+			if (v.stdin || arg === "-") text = readFileSync(0, "utf8");
+			else {
+				if (!arg) throw new Error(`import needs a file path.\n  dibs import <file>\n  Or: dibs import --stdin`);
+				text = readFileSync(resolve(cwd, home(arg)), "utf8");
+			}
+			args = ["import", text];
+		}
 		else if (cmd === "export") args = ["export"];
-		else throw new Error(`Unknown command: ${cmd}\n${usage}`);
+		else throw new Error(`Unknown command: ${cmd}. See: dibs --help`);
+		if (v.json && (cmd === "create" || cmd === "start" || cmd === "complete" || cmd === "edit")) args.push("--json");
 		const raw = await runFile(storeFile(ctx, settings(ctx, v.global)), args);
 		if (cmd === "export") {
 			const { text, skipped } = JSON.parse(raw);
-			if (arg) writeFileSync(resolve(cwd, home(arg)), text, { flag: "wx" }); // wx: never overwrite
-			else process.stdout.write(text);
+			if (arg) {
+				const path = resolve(cwd, home(arg));
+				try { writeFileSync(path, text, { flag: "wx" }); } // wx: never overwrite
+				catch (error: any) {
+					if (error?.code === "EEXIST") throw new Error(`${arg} already exists; export refuses to overwrite.\n  dibs export                  # stdout\n  dibs export out-2.txt`);
+					throw error;
+				}
+			} else process.stdout.write(text);
 			if (skipped.length) console.error(`Not exported (todo.txt would misread these names):\n${skipped.join("\n")}`);
 		} else if (cmd === "list" || cmd === "ready") {
 			out(v.json ? raw : JSON.parse(raw).map((t: any) => `[${t.completed ? "x" : t.started_at ? "~" : " "}] ${t.id} ${t.name}${t.human ? ` @${t.human}` : ""}`).join("\n"));
+		} else if (cmd === "import") {
+			out(v.json ? JSON.stringify({ action: "imported", message: raw }) : raw);
 		} else out(raw);
 	}
 } catch (e: any) {

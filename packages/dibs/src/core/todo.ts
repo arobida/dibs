@@ -17,11 +17,12 @@ export interface Task {
 	created_by?: string; // agent name (pi, claude-code, cli, ...) or "@user" when a human created it
 	completed_by?: string; // agent name that completed it, same form as created_by
 	human?: string; // GitHub username (no @) of the human in the loop
+	idempotency_key?: string; // create retry key; local only, never synced or exported
 	blocked_by?: string[]; // ids of tasks that must complete first; local only
 }
 
 const date = /^\d{4}-\d{2}-\d{2}$/;
-const optional = ["priority", "created", "completed_date", "description", "parent", "result", "claimed_by", "created_session", "created_by", "completed_by", "human"] as const;
+const optional = ["priority", "created", "completed_date", "description", "parent", "result", "claimed_by", "created_session", "created_by", "completed_by", "human", "idempotency_key"] as const;
 
 // Validates a parsed JSONL record and returns it as a Task; unknown keys are rejected so typos never pass silently.
 export function toTask(record: any): Task {
@@ -39,7 +40,7 @@ export function toTask(record: any): Task {
 }
 
 // Drops empty optional fields and writes keys in schema order, so records stay minimal and stable.
-const order = ["id", "name", "completed", "priority", "created", "completed_date", "started_at", "description", "parent", "result", "claimed_by", "created_session", "created_by", "completed_by", "human", "blocked_by"];
+const order = ["id", "name", "completed", "priority", "created", "completed_date", "started_at", "description", "parent", "result", "claimed_by", "created_session", "created_by", "completed_by", "human", "idempotency_key", "blocked_by"];
 export const clean = (task: Task): Task => Object.fromEntries(Object.entries(task).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).filter(([key, value]) => value !== undefined && (value !== "" || key === "name") && !(Array.isArray(value) && !value.length))) as Task;
 
 export function parseTodo(line: string): Task {

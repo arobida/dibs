@@ -164,14 +164,18 @@ export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 	return file;
 }
 
+const migrateTargets = new Set([".dibs", ".agents/dibs"]);
+
 // Moves the project store between .dibs and .agents/dibs (todos, config, list index); never overwrites.
-export async function migrate(ctx: Ctx, target: string): Promise<string> {
+export async function migrate(ctx: Ctx, target: string, opts: { dryRun?: boolean } = {}): Promise<string> {
 	if (!ctx.trusted()) throw new Error("migrate requires a trusted project");
+	if (!migrateTargets.has(target)) throw new Error(`migrate target must be .dibs or .agents/dibs\n  dibs migrate .agents/dibs --yes`);
 	const s = settings(ctx);
 	if (s.scope !== "project" || s.file) throw new Error("migrate only moves a project-scope dibs folder; use /todos scope to change scope");
 	const to = join(projectRoot(ctx.cwd), target);
 	if (to === s.base) throw new Error(`Already stored in ${to}`);
 	if (existsSync(to)) throw new Error(`${to} already exists`);
+	if (opts.dryRun) return `Would move ${s.base} → ${to}`;
 	mkdirSync(dirname(to), { recursive: true });
 	mkdirSync(join(s.base, "todos"), { recursive: true });
 	// The lock file moves with the folder: take it, rename, then drop its copy under the new path.
@@ -183,7 +187,7 @@ export async function migrate(ctx: Ctx, target: string): Promise<string> {
 }
 
 // Switches scope and moves the todos folder with it; the local config.json (holding the project id) stays put.
-export async function setScope(ctx: Ctx, scope: string): Promise<string> {
+export async function setScope(ctx: Ctx, scope: string, opts: { dryRun?: boolean } = {}): Promise<string> {
 	if (!ctx.trusted()) throw new Error("scope requires a trusted project");
 	if (scope !== "project" && scope !== "global") throw new Error(`Invalid scope: ${scope} (use project or global)`);
 	const s = settings(ctx), registry = join(dibsHome(), "projects", "projects.jsonl");
@@ -195,6 +199,7 @@ export async function setScope(ctx: Ctx, scope: string): Promise<string> {
 	const [from, to] = scope === "global" ? [s.local, globalDir(s)] : [globalDir(s), s.local];
 	const dirs = ["todos", "sync"].filter((d) => existsSync(join(from, d)));
 	for (const d of dirs) if (existsSync(join(to, d))) throw new Error(`${join(to, d)} already exists`);
+	if (opts.dryRun) return `Would set scope to ${scope}: move ${dirs.join(", ") || "(empty)"} ${from} → ${to}`;
 	mkdirSync(to, { recursive: true });
 	ensureConfig(to);
 	mkdirSync(join(from, "todos"), { recursive: true });

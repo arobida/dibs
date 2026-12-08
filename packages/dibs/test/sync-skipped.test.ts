@@ -17,7 +17,7 @@ test("sync: skipped result stays local", async () => {
 	try {
 		const id = (await runFile(file, ["create", "a"]) as string).match(/Created task (\S+)/)![1];
 		await runFile(file, ["complete", id, "--result", "first"]); await sync(file, dir, adapter);
-		await runFile(file, ["complete", id, "--result", "second"]);
+		await runFile(file, ["complete", id, "--result", "second", "--force"]);
 		await sync(file, dir, adapter); await sync(file, dir, adapter);
 		expect((await list(file))[0].result).toBe("second");
 	} finally { rmSync(dir, { recursive: true, force: true }); }

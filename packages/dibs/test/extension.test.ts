@@ -408,7 +408,7 @@ test("session_shutdown releases claims; the creator may force over a live claim;
   await expect(run(a, { action: "edit", id, name: "", url: null })).rejects.toThrow("todo_edit needs at least one of");
   await expect(run(a, { action: "start", id, result: "x" })).rejects.toThrow("result is only for status completed");
   expect(regTools.todo_status.renderCall({ id, status: "started" }, { fg: (_: string, x: string) => x, bold: (x: string) => x }, {}).render(80)[0]).toContain(`todo › status ${id} → started`);
-  expect(await run(a, { action: "start", id, force: "" })).toBe(`Started task ${id} "shared"; claimed by this session`);
+  expect(await run(a, { action: "start", id, force: "" })).toBe(`Already started task ${id} "shared"; claimed by this session`);
   expect(await run(a, { action: "edit", id, description: "d" })).toBe(`Updated task ${id} "shared"; changed description; description: "d"`);
   expect(await run(a, { action: "edit", id, description: "d" })).toBe(`No change to task ${id} "shared"; values already set; description: "d"`);
   expect(await run(a, { action: "edit", id, human: "octo" })).toContain("changed human");

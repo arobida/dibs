@@ -98,14 +98,16 @@ test("CLI supports --version, -h, init -y, and setup [--list | <agent>]", () => 
  const pkgVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
  expect(cli("--version").stdout.trim()).toBe(pkgVersion);
  expect(cli("-v").stdout.trim()).toBe(pkgVersion);
- expect(cli("-h").stdout).toContain("setup [pi|claude-code|codex|opencode|cursor]");
+ expect(cli("-h").stdout).toContain("init, setup, doctor");
+ expect(cli("setup", "--help").stdout).toContain("dibs setup cursor --yes");
  const listed = cli("setup", "--list", "--json");
  expect(listed.status).toBe(0);
  expect(JSON.parse(listed.stdout).agents.map((a: any) => a.agent)).toEqual(["pi", "claude-code", "codex", "opencode", "cursor"]);
  const quick = cli("init", "-y", "--json");
  expect(quick.status).toBe(0);
  expect(JSON.parse(quick.stdout).doctor.ok).toBe(true);
- const setup = cli("setup", "cursor", "--json");
+ expect(cli("setup", "cursor", "--json").status).toBe(1);
+ const setup = cli("setup", "cursor", "--yes", "--json");
  expect(setup.status).toBe(0);
  expect(JSON.parse(setup.stdout).agentSetup.status).toBe("configured");
  expect(existsSync(join(ctx.cwd, ".cursor/mcp.json"))).toBe(true);

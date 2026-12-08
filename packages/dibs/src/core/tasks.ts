@@ -125,8 +125,13 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 	}
 	// Walk option/value pairs by position so values that look like flags stay values.
 	const options: Record<string, string> = {};
-	for (let i = action === "release" ? 1 : 2; i < args.length; i++) { if (args[i] === "--force") { options[args[i]] = "1"; continue; } options[args[i]] = args[++i]; }
+	for (let i = action === "release" ? 1 : 2; i < args.length; i++) {
+		if (args[i] === "--force" || args[i] === "--json") { options[args[i]] = "1"; continue; }
+		options[args[i]] = args[++i];
+	}
 	const option = (key: string): string | undefined => options[key];
+	const asJson = !!option("--json");
+	const reply = (prose: string, data: Record<string, unknown>) => asJson ? JSON.stringify(data) : prose;
 	if (action === "release") {
 		// Clears every claim equal to --claim (session end).
 		for (const item of items) if (item.claimed_by === option("--claim")) delete item.claimed_by;
@@ -136,10 +141,22 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 	let task: Task;
 	let index = items.length;
 	let forced = false;
+	let noop = false;
 	if (action === "create") {
+		const key = option("--idempotency-key");
+		if (key) {
+			const existing = items.find((item) => item.idempotency_key === key);
+			if (existing) {
+				task = existing;
+				const what = `task ${task.id} "${task.name}"`;
+				const desc = task.description ? `; description: "${task.description}"` : "; no description";
+				const blockers = task.blocked_by?.length ? `; blocked by ${task.blocked_by.join(", ")}` : "";
+				return reply(`Already created ${what}${desc}${task.parent ? `; parent ${task.parent}` : ""}${blockers}`, { action: "created", id: task.id, name: task.name, description: task.description ?? null, parent: task.parent ?? null, blocked_by: task.blocked_by ?? [], idempotency_key: key, noop: true });
+			}
+		}
 		const parent = option("--parent") && findId(items, option("--parent")!, file);
 		checkParent(items, "", parent);
-		task = { id: newId(file, items), name: value, completed: false, created: today(), started_at: null, description: option("--description"), parent, created_session: option("--claim"), created_by: option("--created-by"), human: option("--human"), blocked_by: ids(option("--blocked-by"))?.map((b) => findId(items, b, file)) };
+		task = { id: newId(file, items), name: value, completed: false, created: today(), started_at: null, description: option("--description"), parent, created_session: option("--claim"), created_by: option("--created-by"), human: option("--human"), idempotency_key: key, blocked_by: ids(option("--blocked-by"))?.map((b) => findId(items, b, file)) };
 		checkBlockers(items, task.id, task.blocked_by);
 	} else {
 		const ref = findId(items, value, file);
@@ -159,8 +176,27 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 		const open = action === "start" ? (found.blocked_by ?? []).filter((b) => items.find((i) => i.id === b)?.completed === false) : [];
 		if (open.length && !force) throw new Error(`Task ${value} is blocked by open task(s) ${open.join(", ")}; finish them first`);
 		forced = force && (claimed || open.length > 0);
-		if (action === "start") { task.started_at = new Date().toISOString(); if (claim) task.claimed_by = claim; }
-		else if (action === "complete") { task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = option("--result"); task.completed_by = option("--completed-by"); }
+		if (action === "start") {
+			if (found.started_at && !forced) {
+				noop = true;
+				if (claim && found.claimed_by !== claim) task.claimed_by = claim;
+				else {
+					const what = `task ${task.id} "${task.name}"`;
+					return reply(`Already started ${what}${claim ? "; claimed by this session" : ""}`, { action: "started", id: task.id, name: task.name, status: "started", noop: true, claimed_by: task.claimed_by ?? null });
+				}
+			} else {
+				task.started_at = new Date().toISOString();
+				if (claim) task.claimed_by = claim;
+			}
+		}
+		else if (action === "complete") {
+			if (found.completed && !force) {
+				const what = `task ${task.id} "${task.name}"`;
+				return reply(`Already completed ${what}; result unchanged`, { action: "completed", id: task.id, name: task.name, result: task.result ?? null, noop: true });
+			}
+			task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = option("--result"); task.completed_by = option("--completed-by");
+			if (found.completed && force) noop = false; // intentional result update
+		}
 		else if (action === "edit") { if (option("--name") !== undefined) task.name = option("--name")!; if (option("--description") !== undefined) task.description = option("--description"); if (option("--human") !== undefined) task.human = option("--human"); if (option("--blocked-by") !== undefined) { task.blocked_by = ids(option("--blocked-by"))?.map((b) => findId(items, b, file)); checkBlockers(items, task.id, task.blocked_by); } }
 		else throw new Error(`Unknown action: ${action}`);
 	}
@@ -170,20 +206,23 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 	// Echo the fields a model may have meant to set, so an omission shows up in the reply.
 	const what = `task ${task.id} "${task.name}"`, blockers = task.blocked_by?.length ? `; blocked by ${task.blocked_by.join(", ")}` : "";
 	const desc = task.description ? `; description: "${task.description}"` : "; no description";
-	if (action === "create") return `Created ${what}${desc}${task.parent ? `; parent ${task.parent}` : ""}${blockers}`;
-	if (action === "start") return `Started ${what}${option("--claim") ? "; claimed by this session" : ""}${forced ? " (forced)" : ""}`;
-	if (action === "complete") return `Completed ${what}; ${task.result ? `result: ${task.result}` : "no result"}`;
+	if (action === "create") return reply(`Created ${what}${desc}${task.parent ? `; parent ${task.parent}` : ""}${blockers}`, { action: "created", id: task.id, name: task.name, description: task.description ?? null, parent: task.parent ?? null, blocked_by: task.blocked_by ?? [], ...(task.idempotency_key ? { idempotency_key: task.idempotency_key } : {}) });
+	if (action === "start") return reply(`${noop ? "Already started" : "Started"} ${what}${option("--claim") ? "; claimed by this session" : ""}${forced ? " (forced)" : ""}`, { action: "started", id: task.id, name: task.name, status: "started", noop, claimed_by: task.claimed_by ?? null, ...(forced ? { forced: true } : {}) });
+	if (action === "complete") return reply(`Completed ${what}; ${task.result ? `result: ${task.result}` : "no result"}`, { action: "completed", id: task.id, name: task.name, result: task.result ?? null });
 	const after = [task.name, task.description ?? "", task.blocked_by ?? [], task.human ?? ""], was = JSON.parse(before!);
 	const changed = ["name", "description", "blocked_by", "human"].filter((_, i) => JSON.stringify(after[i]) !== JSON.stringify(was[i]));
-	return `${changed.length ? `Updated ${what}; changed ${changed.join(", ")}` : `No change to ${what}; values already set`}${desc}${blockers}`;
+	return reply(`${changed.length ? `Updated ${what}; changed ${changed.join(", ")}` : `No change to ${what}; values already set`}${desc}${blockers}`, { action: "edited", id: task.id, name: task.name, changed, description: task.description ?? null, blocked_by: task.blocked_by ?? [], human: task.human ?? null, noop: !changed.length });
 	}
 }
 
-/** Blocks until every task (id or unique prefix) is completed, or timeoutMs/signal ends the wait. Returns the completed tasks and the full ids still open. */
-export async function waitTasks(file: string, ids: string[], opts: { timeoutMs: number; signal?: AbortSignal }): Promise<{ done: Task[]; open: string[] }> {
+/** Blocks until every task (id or unique prefix) is completed, or timeoutMs/signal ends the wait. Returns the completed tasks, the full ids still open, and elapsed_seconds. */
+export async function waitTasks(file: string, ids: string[], opts: { timeoutMs: number; signal?: AbortSignal }): Promise<{ done: Task[]; open: string[]; elapsed_seconds: number }> {
 	if (!ids.length) throw new Error("wait needs at least one task id");
+	const started = Date.now();
+	const withElapsed = <T extends { done: Task[]; open: string[] }>(r: T) => ({ ...r, elapsed_seconds: Math.round((Date.now() - started) / 1000) });
 	const read = async (): Promise<Task[]> => JSON.parse(await runFile(file, ["list"]));
 	const all = await read(), full = ids.map((r) => findId(all, r, file));
 	const split = (items: Task[]) => ({ done: full.flatMap((id) => items.filter((t) => t.id === id && t.completed)), open: full.filter((id) => !items.some((t) => t.id === id && t.completed)) });
-	return (await waitFor(file, async () => { const r = split(await read()); return r.open.length ? undefined : r; }, opts)) ?? split(await read());
+	const r = (await waitFor(file, async () => { const next = split(await read()); return next.open.length ? undefined : next; }, opts)) ?? split(await read());
+	return withElapsed(r);
 }
