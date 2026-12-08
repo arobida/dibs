@@ -79,22 +79,48 @@ To test one agent, run `rex do packages/dibs/test/e2e/panel.lua agent=pi|claude|
 
 ## Releasing
 
-All three packages (`@dibs.ai/dibs`, `@dibs.ai/pi`, `@dibs.ai/opencode`) share one version, and each release is a repo tag `v<version>`. Run `nub login` first.
+All three packages (`@dibs.ai/dibs`, `@dibs.ai/pi`, `@dibs.ai/opencode`) share one version. Each release is a repo tag `v<version>`. npm dist-tag `latest` is stable only; `dev` is the prerelease channel (`X.Y.Z-dev.N`).
+
+Repository secrets `NPM_TOKEN` and `JSR_TOKEN` enable the tag-triggered [`.github/workflows/release.yml`](.github/workflows/release.yml) publish. Prefer that path when those secrets are set.
+
+### Development (canary) release
+
+Cut a prerelease from any branch with a clean tree:
 
 ```sh
-nub run bump dev                        # prerelease X.Y.Z-dev.N from any branch, npm dist-tag "dev"
-nub run bump <patch|minor|major|x.y.z>  # stable release from main, npm dist-tag "latest"
+nub run bump dev --dry-run              # preview next X.Y.Z-dev.N
+nub run bump dev --no-publish           # bump, tag, push; CI publishes
+# or publish from this machine:
+nub login && nub run bump dev
 ```
 
-Test a dev release with `npm install @dibs.ai/dibs@dev` (or `@dibs.ai/pi@dev`, `@dibs.ai/opencode@dev`). A dev release never moves `latest`. JSR has no dist-tags, so core dev versions go to JSR as prereleases, which JSR does not pick for an unpinned import.
+Install with `npm install @dibs.ai/dibs@dev` (same for `@dibs.ai/pi` and `@dibs.ai/opencode`). A `dev` release never moves `latest`. JSR has no dist-tags; core prereleases publish to JSR but do not satisfy an unpinned import.
 
-[`scripts/bump.ts`](scripts/bump.ts) requires a clean tree; a stable bump also requires being on `main` in sync with `origin/main`. On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHANGELOG.md`: it promotes a non-empty `## Unreleased` section to `## <version>`, leaves an existing `## <version>` section unchanged, or generates a `## <version>` section from non-release commits since the previous stable `vX.Y.Z` tag. Prerelease `dev` bumps leave `CHANGELOG.md` unchanged. Preview the generated changelog with `nub run changelog <x.y.z> --dry-run`.
+### Production (stable) release
 
-`scripts/bump.ts` runs type checks, tests and build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`) along with any `CHANGELOG.md` update, commits, tags `v<version>`, atomically pushes the commit and tag to `origin`, and runs [`scripts/release.ts`](scripts/release.ts). Core is published first, then the agent packages; core also goes to JSR.
+Stable bumps require `main`, synced with `origin/main`, and a clean tree:
 
-If publishing fails, stay on the release commit and run `nub run release`. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`; a stable version must also be the tip of `origin/main`. It skips registry versions already live. A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command.
+```sh
+nub run bump patch --dry-run            # or minor|major|x.y.z
+nub run bump patch --no-publish         # bump, changelog, tag, push; CI publishes
+# or publish from this machine:
+nub login && nub run bump patch
+```
 
-JSR has no stored login. Save a JSR token in the macOS Keychain with `security add-generic-password -U -a "$USER" -s jsr-token -w`; `bump` reads it from there. `JSR_TOKEN` overrides the Keychain. To retry a release by hand, run `nub run release --jsr`.
+On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHANGELOG.md`: it promotes a non-empty `## Unreleased` section to `## <version>`, leaves an existing `## <version>` section unchanged, or generates a `## <version>` section from non-release commits since the previous stable `vX.Y.Z` tag. Prerelease `dev` bumps leave `CHANGELOG.md` unchanged. Preview with `nub run changelog <x.y.z> --dry-run`.
+
+### What bump and release do
+
+[`scripts/bump.ts`](scripts/bump.ts) runs type checks, tests and build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`) along with any `CHANGELOG.md` update, commits, tags `v<version>`, and atomically pushes the commit and tag. Without `--no-publish` it then runs [`scripts/release.ts`](scripts/release.ts). With `--no-publish`, the `release` workflow publishes when the tag lands (and creates a GitHub Release for stable tags).
+
+`nub run release` (or `nub run release --jsr`) publishes core first, then the agent packages; core also goes to JSR when `--jsr` is set or `JSR_TOKEN` is present. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`. A stable tag must be reachable from `origin/main` (retries stay valid after later main commits). It skips registry versions already live. Preview with `nub run release:check` (or `nub run release --dry-run`). A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command. Manual workflow dispatch on `release.yml` can republish an existing tag or run a dry-run.
+
+### Credentials
+
+- Local npm: `nub login`. Pass `NPM_OTP` when 2FA blocks a publish.
+- Local JSR on macOS: `security add-generic-password -U -a "$USER" -s jsr-token -w`. `JSR_TOKEN` overrides the Keychain.
+- Local JSR on Linux/CI: set `JSR_TOKEN` (Keychain lookup is macOS-only).
+- CI: repository secrets `NPM_TOKEN` and `JSR_TOKEN`.
 
 Configs point `$schema` at `https://raw.githubusercontent.com/arobida/dibs/v<version>/packages/dibs/schema.json` ([`packages/dibs/src/core/store.ts`](packages/dibs/src/core/store.ts)), the release tag, so that URL returns 404 until the tag is pushed.
 

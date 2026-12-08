@@ -1,0 +1,99 @@
+name: release
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish (for example v0.1.9 or v0.1.9-dev.0)"
+        required: true
+        type: string
+      dry_run:
+        description: "Validate and print the publish plan without uploading"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: refs/tags/${{ steps.tag.outputs.name }}
+
+      - uses: nubjs/setup-nub@v0
+
+      - run: nub install
+
+      - name: Check and build
+        run: |
+          nub run check
+          nub run build
+          nub run --cwd packages/dibs pack:check
+
+      - name: Confirm tag matches package version
+        run: |
+          tag="${{ steps.tag.outputs.name }}"
+          version=$(node -p "require('./packages/dibs/package.json').version")
+          expected="v${version}"
+          if [ "$tag" != "$expected" ]; then
+            echo "Tag $tag does not match packages/dibs version $version (expected $expected)"
+            exit 1
+          fi
+
+      - name: Configure npm auth
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "NPM_TOKEN secret is required to publish. Add it under repository secrets, or re-run with dry_run=true."
+            exit 1
+          fi
+          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> "$HOME/.npmrc"
+          echo "registry=https://registry.npmjs.org/" >> "$HOME/.npmrc"
+
+      - name: Publish packages
+        env:
+          JSR_TOKEN: ${{ secrets.JSR_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            nub scripts/release.ts --dry-run --jsr
+            exit 0
+          fi
+          if [ -z "$JSR_TOKEN" ]; then
+            echo "JSR_TOKEN secret is required for CI publishes (Keychain lookup is macOS-only)."
+            exit 1
+          fi
+          nub scripts/release.ts --jsr
+
+      - name: Create GitHub Release for stable tags
+        if: ${{ !contains(steps.tag.outputs.name, '-') && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false

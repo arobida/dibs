@@ -1,5 +1,7 @@
 # Release pipelines for dibs
 
+> NOTE: historical research from 2026-11-22. Current procedure lives in [CONTRIBUTING.md](../../CONTRIBUTING.md); tag publishes run through [`.github/workflows/release.yml`](../../.github/workflows/release.yml).
+
 Researched 2026-11-22 against the projects' checked-in workflows. Links point to moving branches. No release was executed.
 
 Dex is the closest comparison: it is a Node task tracker published to npm. Its separation of ordinary CI from a tag-triggered publish is a useful starting point for dibs. Backlog.md and Beads show additional controls, but their larger artifact pipelines are not a reason to copy their complexity.
