@@ -46,7 +46,7 @@ async function resolveJsrToken(): Promise<string> {
 	if (process.platform !== "darwin") {
 		throw new Error("JSR_TOKEN is required on non-macOS hosts when using --jsr (Keychain lookup is macOS-only)");
 	}
-	const result = await $`security find-generic-password -s jsr-token -w`.noThrow();
+	const result = await $`security find-generic-password -s jsr-token -w`.stdout("piped").noThrow(); // piped: inherited stdout prints the token and leaves .stdout unreadable
 	if (result.code !== 0) {
 		throw new Error("JSR Keychain entry `jsr-token` not found; set JSR_TOKEN or run: security add-generic-password -U -a \"$USER\" -s jsr-token -w");
 	}
@@ -98,7 +98,7 @@ for (const dir of dirs) {
 	if (await npmLive(name, version)) { console.log(`npm ${name}@${version}: already published, skipping`); continue; }
 	const pub = await $`nub publish --access public --tag ${distTag} ${otp} ${stable ? [] : ["--no-git-checks"]}`.cwd(dir).noThrow();
 	if (pub.code !== 0) {
-		console.error(pub.stderr || pub.stdout || `nub publish exited ${pub.code}`);
+		console.error(`nub publish exited ${pub.code}`); // its output already went to the terminal
 	}
 	console.log(`waiting for npm to release ${name}@${version}…`);
 	if (!(await npmLive(name, version, 60))) {
