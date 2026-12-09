@@ -9,6 +9,13 @@
 - `dibs -v` / `--version` prints the version.
 - Installing `@dibs.ai/dibs` creates `~/.dibs/` (`config.json`, `projects/projects.jsonl`) when absent; `DIBS_NO_POSTINSTALL=1` skips it. `init` creates it too, and `doctor` reports its state as `global-home`.
 - `@dibs.ai/pi` bundles the dibs skill; `@dibs.ai/opencode` marks its opencode peers optional.
+- Breaking: `setup <agent>`, `scope` and `migrate` write only with `--yes`; without it they exit with the command to run. `--dry-run` previews `init`, `setup`, `demo`, `sync`, `scope` and `migrate`. `migrate` accepts only `.dibs` or `.agents/dibs`.
+- `create`, `start`, `complete`, `edit` and `link` print a JSON object with `--json`. `wait --json` includes `elapsed_seconds`.
+- `create --idempotency-key k` returns the existing task when the key was used before. Re-running `start` or `complete` under the same claim is a no-op; `complete --force` updates a completed task's result.
+- Flag forms for positional arguments: `create --name`, `--id` on `start`, `complete`, `edit`, `wait` and `link`, and `resolve --target`. `import --stdin` (or `-`) reads todo.txt from a pipe. `export` never overwrites a file.
+- `dibs task <list|ready|create|start|complete|edit|wait>` aliases the flat task verbs.
+- `dibs --help` lists commands on one screen; `dibs <command> --help` shows that command's options and examples. Unknown commands and flags fail with a pointer to the help.
+- Prereleases publish as `X.Y.Z-dev.N` under the npm `dev` dist-tag: `npm install @dibs.ai/dibs@dev`. `latest` stays on stable releases.
 
 ## 0.1.8
 
