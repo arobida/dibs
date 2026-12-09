@@ -9,7 +9,7 @@ local sh, root, expect, type_line = L.sh, L.root, L.expect, L.type_line
 -- Each agent: how to start it with the local plugin, the slash command that switches to the project view, and whether the panel reloads on its own.
 local agents = {
   pi = {
-    cmd = 'exec pi --no-session -ne -e "$ROOT/plugins/pi/index.ts"',
+    cmd = 'exec pi --model openai/gpt-6-luna --thinking low --no-session -ne -e "$ROOT/plugins/pi/index.ts"',
     project = "/todos project",
     live = true,
   },
@@ -25,7 +25,7 @@ local agents = {
       f:write(rex.json.encode({ mcpServers = { dibs = { command = dir .. "/bin/dibs", args = { "mcp" } } } }))
       f:close()
     end,
-    cmd = 'exec claude --plugin-dir "$DIR/plugin"',
+    cmd = 'exec claude --model claude-haiku-5-5 --effort low --plugin-dir "$DIR/plugin"',
     project = "/todos project",
     live = true, -- polls every 3 s
     cli = true, -- the MCP server's "mcp" call lands in shim.log
@@ -37,6 +37,10 @@ local agents = {
       local f = assert(io.open(dir .. "/xdg/opencode/cli.json", "w"))
       -- The directory, not plugin/tui.tsx: opencode 2.3.2 ignores a file path here.
       f:write(rex.json.encode({ plugins = { root .. "/plugins/opencode" } }))
+      f:close()
+      -- Rex-driven tests use GPT-6 Luna on low thinking.
+      f = assert(io.open(dir .. "/xdg/opencode/opencode.json", "w"))
+      f:write(rex.json.encode({ model = "openai/gpt-6-luna#low" }))
       f:close()
     end,
     -- --standalone: the shared background service would use the user's config instead.

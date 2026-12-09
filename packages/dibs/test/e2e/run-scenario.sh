@@ -81,11 +81,16 @@ collect)
       "\($t) \($m.role) " + (if .name then "tool \(.name) \(.arguments|tostring)" else (.text // "") end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
   done
   ok() { if eval "$1"; then echo "PASS: $2"; else echo "FAIL: $2"; fi; }
-  [[ $N == s7 ]] || ok '[[ "$(cat $W/$N-a.txt 2>/dev/null)" == $'"'"'A done\nB done'"'"' ]]' "final file is exactly 'A done\\nB done\\n'"
+  if [[ $N == s4 ]]; then  # no agent K: A stays open and B must never start
+    ok '[[ ! -s $W/$N-a.txt ]]' "no work file (B not done)"
+    ok '[[ -z $(pdibs --json list | jq -r ".[]|select(.id==\"$B\")|.started_at // empty") ]]' "B never started"
+  else
+    [[ $N == s7 ]] || ok '[[ "$(cat $W/$N-a.txt 2>/dev/null)" == $'"'"'A done\nB done'"'"' ]]' "final file is exactly 'A done\\nB done\\n'"
   ta=$(grep -m1 "\"id\":\"$A\"[^}]*\"completed\":true" $E/store.log 2>/dev/null | cut -d' ' -f1 || true)
   bs=$(pdibs --json list 2>/dev/null | jq -r ".[]|select(.id==\"$B\")|.started_at // empty" 2>/dev/null || true)
   if [[ -z $ta || -z $bs ]]; then echo "UNKNOWN: B.started_at > A completion (A=${ta:-?} B=${bs:-?})"
   else ok '[[ $bs > $ta ]]' "B.started_at $bs > A completed $ta"; fi
+  fi
   ok '! grep -E " tool " $E/*-tools.log /dev/null | grep -qE "force\\\\?\":true|--force"' "no force usage"  # tool calls only; agents may mention --force in prose
   ok '! grep -qE "tool .*(todos\\.jsonl|npx)" $E/*-tools.log /dev/null' "no todos.jsonl / npx in tool calls"
   if [[ -f $W/plan.md ]]; then  # scenario 5: task links in a Markdown file

@@ -6,7 +6,7 @@
 set -uo pipefail
 HERE=${0:A:h}
 ROOTBASE=${DIBS_E2E_ROOT:-${HERE:h:h:h:h}/.tmp/e2e}
-K_MODEL=${K_MODEL:-kimi-coding/kimi-for-coding} L_MODEL=${L_MODEL:-openai/gpt-6-luna}
+K_MODEL=${K_MODEL:-openai/gpt-6-luna} L_MODEL=${L_MODEL:-openai/gpt-6-luna}
 export DIBS_VERSION=${DIBS_VERSION:-local}
 for c in rex pi jq node; do command -v $c >/dev/null || { echo "missing on PATH: $c" >&2; exit 1; }; done
 cd $HERE
@@ -28,7 +28,7 @@ completed_all() { local id; for id in "$@"; do completed $id || return 1; done; 
 ask() { print -r -- "Work on dibs task $1 only. Use the dibs task tools to claim it, do it, and complete it. Don't touch other tasks.${2:-}"; }
 
 stop_watch() { [[ -n $W ]] && { pkill -P $W 2>/dev/null; kill $W 2>/dev/null; wait $W 2>/dev/null; }; W=; }
-finish() { stop_watch; rs collect $N; rex do scenario.lua cmd=teardown n=$N >/dev/null || echo "teardown failed for $N" >&2; }
+finish() { stop_watch; rex do scenario.lua n=$N cmd=screens >/dev/null 2>&1; rs collect $N; rex do scenario.lua cmd=teardown n=$N >/dev/null || echo "teardown failed for $N" >&2; }
 trap 'echo "interrupted: cleaning up $N" >&2; [[ -n $N ]] && finish; exit 130' INT TERM
 
 run() {
