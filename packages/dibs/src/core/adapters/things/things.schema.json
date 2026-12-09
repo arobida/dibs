@@ -6,7 +6,7 @@
   "properties": {
     "sync": {
       "type": "boolean",
-      "description": "Two-way sync with the same-named Things 3 project (macOS). The auth token is set with /todos connect things, never here."
+      "description": "Two-way sync with the same-named Things 3 project (macOS). The auth token is entered at the hidden `dibs init --connect` prompt or set with DIBS_THINGS_TOKEN, never here."
     },
     "human": {
       "type": "string",

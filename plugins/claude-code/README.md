@@ -4,7 +4,7 @@ This Claude Code plugin ships the shared `dibs` skill and MCP server. It require
 
 ## Install
 
-Run `dibs setup claude-code`, or install directly inside Claude Code:
+Run `dibs setup claude-code --yes`, or install directly inside Claude Code:
 
 ```
 /plugin install dibs --marketplace arobida/dibs

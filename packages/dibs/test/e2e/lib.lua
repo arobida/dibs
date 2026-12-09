@@ -9,6 +9,8 @@ function M.sh(argv, opts)
 end
 
 M.root = M.sh({ "git", "rev-parse", "--show-toplevel" })
+-- Dedicated testing directory next to the checkout; Claude Code already trusts it.
+M.dev = os.getenv("DIBS_DEV_DIR") or M.root:gsub("/[^/]+$", "") .. "/dibs-dev"
 -- The caller's session: every agent opens as a tab next to whoever ran the script.
 M.sid = rex.json.decode(M.sh({ "rex", "whoami", "--json" })).session_id
 

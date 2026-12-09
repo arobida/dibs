@@ -9,7 +9,7 @@ local L = require("lib")
 local sh = L.sh
 local a = rex.args
 local N = assert(a.n, "n=<scenario> required")
-local ROOT = (os.getenv("DIBS_E2E_ROOT") or L.root .. "/.tmp/e2e") .. "/" .. N
+local ROOT = (os.getenv("DIBS_E2E_ROOT") or L.dev .. "/e2e") .. "/" .. N
 local W, AG, E = ROOT .. "/work", ROOT .. "/agents", ROOT .. "/evidence"
 local now = function() return os.date("!%Y-%m-%dT%H:%M:%SZ") end
 local function read(p) local f = io.open(p); if not f then return nil end; local s = f:read("*a"); f:close(); return (s:gsub("%s+$", "")) end

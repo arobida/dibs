@@ -14,7 +14,7 @@
     "test:ui": "nub run build && nub run build:agent claude-code && rex do packages/dibs/test/e2e/panel.lua",
     "build:agent": "nub scripts/build-agent.ts",
     "changelog": "nub scripts/changelog.ts",
-    "release": "nub scripts/release.ts",
+    "release": "NPM_TOKEN=$(security find-generic-password -s npm-token -w) JSR_TOKEN=$(security find-generic-password -s jsr-token -w) nub scripts/release.ts",
     "release:check": "nub scripts/release.ts --dry-run",
     "bump": "nub scripts/bump.ts"
   },

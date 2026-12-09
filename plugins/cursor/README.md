@@ -7,10 +7,10 @@ Cursor reads `SKILL.md` skills from `.cursor/skills/` (project) or `~/.cursor/sk
 Run from your project root:
 
 ```sh
-npx -y @dibs.ai/dibs@latest setup cursor
+npx -y @dibs.ai/dibs@latest setup cursor --yes
 ```
 
-If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup cursor`. Setup initializes `.dibs/`, writes `.cursor/skills/dibs/SKILL.md`, and adds the `dibs` entry to `.cursor/mcp.json`.
+If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup cursor --yes`. Setup initializes `.dibs/`, writes `.cursor/skills/dibs/SKILL.md`, and adds the `dibs` entry to `.cursor/mcp.json`.
 
 Restart Cursor, then look for `dibs` under Customize -> Skills. You can also run `/dibs` in chat.
 

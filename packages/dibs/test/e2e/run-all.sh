@@ -2,10 +2,10 @@
 # Runs the scenarios in multi-agent-scenarios.md end to end, one after another, with Pi workers in tabs of
 # the caller's Rex session: setup, watch, agents, prompts, wait, collect, teardown.
 # Usage: run-all.sh [s1 ... s7]   (default: s1-s6; s7 is the demo)
-# Env: DIBS_VERSION (default local), K_MODEL, L_MODEL (default: the models the doc names), DIBS_E2E_ROOT.
+# Env: DIBS_VERSION (default local), K_MODEL, L_MODEL (default: the models the doc names), DIBS_E2E_ROOT (default $DIBS_DEV_DIR/e2e), DIBS_DEV_DIR (default ../dibs-dev).
 set -uo pipefail
 HERE=${0:A:h}
-ROOTBASE=${DIBS_E2E_ROOT:-${HERE:h:h:h:h}/.tmp/e2e}
+ROOTBASE=${DIBS_E2E_ROOT:-${DIBS_DEV_DIR:-${HERE:h:h:h:h:h}/dibs-dev}/e2e}
 K_MODEL=${K_MODEL:-openai/gpt-6-luna} L_MODEL=${L_MODEL:-openai/gpt-6-luna}
 export DIBS_VERSION=${DIBS_VERSION:-local}
 for c in rex pi jq node; do command -v $c >/dev/null || { echo "missing on PATH: $c" >&2; exit 1; }; done

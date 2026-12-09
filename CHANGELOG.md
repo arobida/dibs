@@ -15,6 +15,8 @@
 - Flag forms for positional arguments: `create --name`, `--id` on `start`, `complete`, `edit`, `wait` and `link`, and `resolve --target`. `import --stdin` (or `-`) reads todo.txt from a pipe. `export` never overwrites a file.
 - `dibs task <list|ready|create|start|complete|edit|wait>` aliases the flat task verbs.
 - `dibs --help` lists commands on one screen; `dibs <command> --help` shows that command's options and examples. Unknown commands and flags fail with a pointer to the help.
+- The Things `config.json` schema says the token is entered at the hidden `dibs init --connect` prompt or set with `DIBS_THINGS_TOKEN`; it no longer names the removed `/todos connect things` command.
+- `nub run release` reads the npm and JSR tokens from the macOS Keychain (`npm-token`, `jsr-token`); a `jsr-token` entry also publishes core to JSR without `--jsr`.
 - Prereleases publish as `X.Y.Z-dev.N` under the npm `dev` dist-tag: `npm install @dibs.ai/dibs@dev`. `latest` stays on stable releases.
 
 ## 0.1.8

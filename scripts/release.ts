@@ -1,7 +1,9 @@
 // Publish every package at the repo tag v<version> on HEAD, skipping registry versions already live.
 // Stable versions go to npm "latest" and must be on origin/main; X.Y.Z-dev.N versions go to npm "dev" from any branch.
 import $ from "dax";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hasChangelogVersion, isStableVersion } from "./changelog.ts";
 import { npmDistTag } from "./versioning.ts";
@@ -83,6 +85,12 @@ if (dryRun) {
 	process.exit(0);
 }
 
+// NPM_TOKEN (e.g. from the Keychain via `nub run release`) overrides ~/.npmrc; npm expands ${NPM_TOKEN} itself, so the token never touches disk.
+if (process.env.NPM_TOKEN?.trim()) {
+	const npmrc = join(tmpdir(), "dibs-release.npmrc");
+	await writeFile(npmrc, "//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n");
+	process.env.NPM_CONFIG_USERCONFIG = npmrc;
+}
 // An expired npm token makes publish fail with a misleading 404, so check the login first.
 if ((await $`nub whoami`.quiet().noThrow()).code) throw new Error("not logged in to npm: run `nub login`");
 // A package that requires 2FA may stage a token-only publish; pass NPM_OTP to release it.

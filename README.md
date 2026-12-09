@@ -29,7 +29,7 @@ The CLI works from any folder. Outside an initialized project it uses a temp sto
 | Pi | `dibs` skill, task tools, `/todos` command, task panel | [plugins/pi](plugins/pi/README.md) |
 | Claude Code | `dibs` skill, MCP tools, task panel | [plugins/claude-code](plugins/claude-code/README.md) |
 | Codex | `dibs` skill, MCP tools | [plugins/codex](plugins/codex/README.md) |
-| opencode | `dibs` skill, MCP tools, task panel | [plugins/opencode](plugins/opencode/README.md) |
+| opencode | `dibs` skill, MCP tools, task panel (added to `cli.json` by hand) | [plugins/opencode](plugins/opencode/README.md) |
 | Cursor | `dibs` skill, MCP tools | [plugins/cursor](plugins/cursor/README.md) |
 
 Pi loads dibs as a library. Other agents run `dibs mcp` when installed globally, or `npx -y @dibs.ai/dibs@latest mcp` otherwise.

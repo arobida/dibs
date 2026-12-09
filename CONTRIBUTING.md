@@ -46,7 +46,7 @@ Install Nub with `npm install -g @nubjs/nub` (see https://nubjs.com/docs), then:
 ```sh
 nub install
 nub run test
-nub run pack:check
+nub run --cwd packages/dibs pack:check
 pi install "$PWD/plugins/pi"
 ```
 
@@ -67,13 +67,13 @@ The package is MIT licensed (see `LICENSE`), and contributions fall under the sa
 - Rex. Run the test from a Rex terminal.
 - `pi`, `claude` and `opencode` on `PATH`, each signed in.
 
-Claude Code loads plugin modules only in a trusted folder. Trust the test folder once:
+All Rex-driven tests run in the dedicated testing directory `../dibs-dev`, next to the checkout (override with `DIBS_DEV_DIR`). Claude Code loads plugin modules only in a trusted folder, so trust it once:
 
 ```sh
-mkdir -p ~/.cache/dibs-ui/claude && cd ~/.cache/dibs-ui/claude && claude
+mkdir -p ../dibs-dev && cd ../dibs-dev && claude
 ```
 
-Accept the trust prompt, then run `/exit`.
+Accept the trust prompt, then run `/exit`. Panel runs go in `dibs-dev/ui/`, scenario runs in `dibs-dev/e2e/`, and scenario reports in `dibs-dev/results/<version>/`.
 
 To test one agent, run `rex do packages/dibs/test/e2e/panel.lua agent=pi|claude|opencode`. Runs share the Claude Code folder, so a second run started during the first stops with a lock error.
 
@@ -113,12 +113,13 @@ On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHAN
 
 [`scripts/bump.ts`](scripts/bump.ts) runs type checks, tests and build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`) along with any `CHANGELOG.md` update, commits, tags `v<version>`, and atomically pushes the commit and tag. Without `--no-publish` it then runs [`scripts/release.ts`](scripts/release.ts). With `--no-publish`, the `release` workflow publishes when the tag lands (and creates a GitHub Release for stable tags).
 
-`nub run release` (or `nub run release --jsr`) publishes core first, then the agent packages; core also goes to JSR when `--jsr` is set or `JSR_TOKEN` is present. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`. A stable tag must be reachable from `origin/main` (retries stay valid after later main commits). It skips registry versions already live. Preview with `nub run release:check` (or `nub run release --dry-run`). A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command. Manual workflow dispatch on `release.yml` can republish an existing tag or run a dry-run.
+`nub run release` reads `npm-token` and `jsr-token` from the macOS Keychain into `NPM_TOKEN` and `JSR_TOKEN`, then publishes core first and the agent packages after it. Core also goes to JSR when `--jsr` is set or `JSR_TOKEN` is non-empty, so a `jsr-token` entry makes `nub run release` publish to JSR without `--jsr`. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`. A stable tag must be reachable from `origin/main` (retries stay valid after later main commits). It skips registry versions already live. Preview with `nub run release:check` (or `nub run release --dry-run`). A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command. Manual workflow dispatch on `release.yml` can republish an existing tag or run a dry-run.
 
 ### Credentials
 
-- Local npm: `nub login`. Pass `NPM_OTP` when 2FA blocks a publish.
-- Local JSR on macOS: `security add-generic-password -U -a "$USER" -s jsr-token -w`. `JSR_TOKEN` overrides the Keychain.
+- Local npm on macOS: `security add-generic-password -U -a "$USER" -s npm-token -w`. `nub run release` passes it as `NPM_TOKEN`, and `scripts/release.ts` then uses a temporary `.npmrc` that overrides `~/.npmrc`. Without `NPM_TOKEN`, npm uses `~/.npmrc`, so `nub login` works. Pass `NPM_OTP` when 2FA blocks a publish.
+- Local JSR on macOS: `security add-generic-password -U -a "$USER" -s jsr-token -w`. `nub run release` sets `JSR_TOKEN` from this entry.
+- If an entry is missing, `security` prints an error and the release continues: npm falls back to `~/.npmrc` and JSR is skipped. With `--jsr` and no `JSR_TOKEN`, the release stops instead.
 - Local JSR on Linux/CI: set `JSR_TOKEN` (Keychain lookup is macOS-only).
 - CI: repository secrets `NPM_TOKEN` and `JSR_TOKEN`.
 

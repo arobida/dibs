@@ -7,10 +7,10 @@ opencode loads skills from `skills/<id>/SKILL.md`, so it uses the shared `dibs` 
 Run from your project root:
 
 ```sh
-npx -y @dibs.ai/dibs@latest setup opencode
+npx -y @dibs.ai/dibs@latest setup opencode --yes
 ```
 
-If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup opencode`. Setup initializes `.dibs/`, writes `.opencode/skills/dibs/SKILL.md`, and adds the `dibs` MCP server to `opencode.json`. It does not install the TUI panel package or edit `cli.json`.
+If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup opencode --yes`. Setup initializes `.dibs/`, writes `.opencode/skills/dibs/SKILL.md`, and adds the `dibs` MCP server to `opencode.json`. It does not install the TUI panel package or edit `cli.json`.
 
 To check, start opencode in the project and ask it to load the `dibs` skill, or type `@dibs`. The command `opencode debug skill` does not exist in v2.3.0.
 

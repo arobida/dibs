@@ -7,10 +7,10 @@ Requires Node 20+. The MCP server runs `dibs mcp` if installed globally, or `npx
 Run from your project root:
 
 ```sh
-npx -y @dibs.ai/dibs@latest setup codex
+npx -y @dibs.ai/dibs@latest setup codex --yes
 ```
 
-If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup codex`. Setup writes `.agents/skills/dibs/SKILL.md` in the project and adds the `dibs` MCP server via `codex mcp add`. Restart Codex to load the skill and MCP tools. Codex invokes the skill implicitly, or you can run `$dibs`.
+If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup codex --yes`. Setup initializes `.dibs/`, writes `.agents/skills/dibs/SKILL.md` in the project and adds the `dibs` MCP server via `codex mcp add`. Restart Codex to load the skill and MCP tools. Codex invokes the skill implicitly, or you can run `$dibs`.
 
 To install from a local checkout instead:
 

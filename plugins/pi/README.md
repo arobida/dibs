@@ -8,7 +8,7 @@ The Pi package gives Pi the `dibs` skill, the dibs task tools, a `/todos` comman
 pi install npm:@dibs.ai/pi
 ```
 
-Alternatively, after user consent, run `dibs setup pi` (or `dibs init --agent pi --install-agent`) to initialize storage and install the package in user configuration. Run `dibs doctor --agent pi` for read-only checks; see [Init and doctor](../../README.md#init-and-doctor). Configuration evidence does not prove loaded tools.
+Alternatively, after user consent, run `dibs setup pi --yes` (or `dibs init --agent pi --install-agent`) to initialize storage and install the package in user configuration. Run `dibs doctor --agent pi` for read-only checks; see [Init and doctor](../../README.md#init-and-doctor). Configuration evidence does not prove loaded tools.
 
 Run `/reload` in Pi after installation or after you edit a `config.json`.
 

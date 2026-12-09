@@ -4,7 +4,8 @@
 set -euo pipefail; setopt null_glob
 cmd=${1:?usage: run-scenario.sh setup|watch|collect|link N}; N=${2:?scenario name}; shift 2
 HERE=${0:A:h}
-ROOT=${DIBS_E2E_ROOT:-${0:A:h:h:h:h:h}/.tmp/e2e}/$N
+DEV=${DIBS_DEV_DIR:-${0:A:h:h:h:h:h:h}/dibs-dev}  # dedicated testing directory, next to the checkout
+ROOT=${DIBS_E2E_ROOT:-$DEV/e2e}/$N
 W=$ROOT/work E=$ROOT/evidence
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # Writes a task's dibs:// link into a Markdown file with addLink, the code behind todo_link_add; values go in as argv, never spliced into code.
@@ -112,7 +113,7 @@ collect)
   if [[ $N == s6 ]]; then ok 'grep -qE "tool todo_wait " $E/*-tools.log /dev/null' "todo_wait used to wait for A"; fi
   } | tee $E/checks.txt
   # Dated report with the evidence inline; verdict and notes are added by hand.
-  rep=${0:A:h}/results/$(date -u +%Y-%m-%dT%H%M%SZ)-$N.md; mkdir -p ${rep:h}
+  rep=$DEV/results/$(jq -r .version $ROOT/pkg/node_modules/@dibs.ai/dibs/package.json)/$(date -u +%Y-%m-%dT%H%M%SZ)-$N.md; mkdir -p ${rep:h}
   { echo "# Scenario $N, $(date -u +%F)"; echo; echo "Package: \`$(jq -r .version $ROOT/pkg/node_modules/@dibs.ai/dibs/package.json)\`. Tasks: A \`$A\`, B \`$B\`."; echo; echo "Verdict: _fill in_"
     for f in checks.txt prompts.log store.log $E/*-tools.log(:t) $N-a.txt plan.md; do [[ -f $E/$f ]] && printf '\n## %s\n\n```text\n%s\n```\n' $f "$(<$E/$f)"; done
   } > $rep; echo "report: $rep" ;;

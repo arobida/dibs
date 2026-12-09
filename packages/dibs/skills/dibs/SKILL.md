@@ -15,7 +15,7 @@ Track work as tasks with the `dibs` CLI. Use it for any multi-step job, so progr
 
 ## Init and doctor
 
-Run `dibs init` for empty durable storage, or `dibs init --from dex` for a one-time Dex import. Project-scope `dibs init` also checks the global `~/.dibs/` directory and creates it if missing. Before selecting `--adapter things` or `--adapter none`, ask the user whether to enable Things. Noninteractive init leaves the choice pending until you rerun with their answer.
+Run `dibs init` for empty durable storage, or `dibs init --from dex` for a one-time Dex import. Project-scope `dibs init` also checks the global `~/.dibs/` directory and creates it if missing. Before selecting `--adapter things` or `--adapter none`, ask the user whether to enable Things. Noninteractive init without `--yes` leaves the choice pending until you rerun with their answer; `--yes` without `--adapter` records `none`.
 
 Ask for installation consent before `dibs init --agent <host> --install-agent` or `dibs setup <host>`. Supported hosts are `pi`, `claude-code`, `codex`, `opencode`, and `cursor`; use `--agent` when detection is unavailable. Pi and Claude setup changes user configuration; Codex changes user MCP configuration and a project skill. Cursor and OpenCode setup writes project skill/MCP files only.
 
@@ -41,8 +41,8 @@ dibs import plan.txt
 dibs export tasks.txt
 dibs link a1b2
 dibs resolve dibs://<project-id>/<task-id>   # a link from `dibs link`
-dibs scope global
-dibs migrate .agents/dibs
+dibs scope global --yes
+dibs migrate .agents/dibs --yes
 dibs sync
 ```
 

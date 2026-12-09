@@ -54,9 +54,9 @@ local agents = {
 }
 
 local function run(name, a)
-  -- Inside the checkout, not /tmp: agents already trust and may write here, so no permission prompts.
-  sh({ "mkdir", "-p", root .. "/.tmp" })
-  local dir = sh({ "mktemp", "-d", root .. "/.tmp/dibs-ui.XXXXXX" })
+  -- In the dedicated testing directory, not /tmp: agents already trust and may write there, so no permission prompts.
+  sh({ "mkdir", "-p", L.dev .. "/ui" })
+  local dir = sh({ "mktemp", "-d", L.dev .. "/ui/dibs-ui.XXXXXX" })
   L.isolate(dir)
   -- "dibs" on PATH is this checkout, so CLI-driven panels test local code, not npm.
   sh({ "mkdir", dir .. "/bin" })
