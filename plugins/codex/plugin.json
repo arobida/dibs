@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dibs",
-  "version": "0.1.9-dev.0",
+  "version": "0.1.9-dev.1",
   "description": "Track multi-step work as tasks with the dibs CLI",
   "license": "MIT",
   "author": {
