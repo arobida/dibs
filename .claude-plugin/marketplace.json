@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "dibs",
-      "version": "0.1.9-dev.2",
+      "version": "0.1.9-dev.3",
       "description": "Track multi-step work as tasks with the dibs CLI (skill for Claude Code).",
       "license": "MIT",
       "author": {
