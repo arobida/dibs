@@ -1,6 +1,6 @@
 {
   "name": "@dibs/dibs",
-  "version": "0.1.9-dev.3",
+  "version": "0.1.9-dev.4",
   "exports": {
     ".": "./src/core/tasks.ts"
   },
