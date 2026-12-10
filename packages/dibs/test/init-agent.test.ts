@@ -44,7 +44,7 @@ test("redacts errors and stdout/stderr",async()=> {
 test.each(["cursor","opencode"] as const)("%s merges and preserves customized files on explicit rerun",async agent=> {
  const path=join(ctx.cwd,agent==="cursor"?".cursor/mcp.json":"opencode.json"); mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,'// comment\n{"custom":42,}\n');
  const result=await initAgent(ctx,agent,{consent:true,interactive:false}); expect(result.status).toBe("configured");
- expect(JSON.parse(readFileSync(path,"utf8")).custom).toBe(42);expect(statSync(path).mode & 0o777).toBe(0o600);
+ expect(JSON.parse(readFileSync(path,"utf8")).custom).toBe(42);expect(readFileSync(path,"utf8")).toContain(`"DIBS_AGENT": "${agent}"`);expect(statSync(path).mode & 0o777).toBe(0o600);
  const skill=join(ctx.cwd,`.${agent}/skills/dibs/SKILL.md`);writeFileSync(skill,"custom skill");
  const before=readFileSync(path,"utf8"); await initAgent(ctx,agent,{consent:true,interactive:false});
  expect(readFileSync(path,"utf8")).toBe(before);expect(readFileSync(skill,"utf8")).toBe("custom skill"); expect(ctx.exec).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ test("Codex preserves an existing dibs server without parsing or rewriting TOML"
 test("Codex adds dibs alongside other servers using the host CLI",async()=> {
  vi.stubEnv("PATH", "");
  vi.mocked(ctx.exec).mockResolvedValue({ code: 0, stdout: '[{"name":"other"}]', stderr: "" });
- await initAgent(ctx,"codex",{interactive:false,consent:true});expect(ctx.exec).toHaveBeenCalledWith("codex",["mcp","add","dibs","--","npx","-y","@dibs.ai/dibs@latest","mcp"]);
+ await initAgent(ctx,"codex",{interactive:false,consent:true});expect(ctx.exec).toHaveBeenCalledWith("codex",["mcp","add","dibs","--env","DIBS_AGENT=codex","--","npx","-y","@dibs.ai/dibs@latest","mcp"]);
 });
 test.each(['invalid', '{}', '[{}]'])("Codex inspection %s cannot authorize overwriting configuration",async stdout=> {
  vi.mocked(ctx.exec).mockResolvedValue({ code: 0, stdout, stderr: "" });

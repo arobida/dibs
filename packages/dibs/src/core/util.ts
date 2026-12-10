@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 
 // Prompt on the terminal; resolves undefined on Ctrl-C or closed input.
 export async function ask(question: string): Promise<string | undefined> {
-	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.env.NO_COLOR || process.env.TERM === "dumb" ? false : undefined });
 	try {
 		return await new Promise<string | undefined>((resolve) => {
 			rl.once("close", () => resolve(undefined)); rl.once("SIGINT", () => resolve(undefined));

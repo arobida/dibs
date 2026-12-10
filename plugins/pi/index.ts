@@ -119,6 +119,8 @@ export default function taskPanel(pi: ExtensionAPI) {
 		description: Type.String({ description: d.description }),
 		parent: Type.Optional(Type.String({ description: d.parent })),
 		blocked_by: Type.Optional(Blockers),
+		human: Type.Optional(Type.String({ description: d.createHuman })),
+		idempotency_key: Type.Optional(Type.String({ description: d.idempotencyKey })),
 	}));
 	tool("todo_edit", d.edit, Type.Object({
 		id: Id,

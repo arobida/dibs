@@ -42,6 +42,16 @@ test("CLI create records DIBS_AGENT and DIBS_USER; list --human filters", () => 
 	expect(run(cwd, {}, "list", "--human", "bob")).toContain("theirs @bob");
 });
 
+test("created_by falls back to the detected host, then cli", () => {
+	const cwd = mkdtempSync(join(tmpdir(), "dibs-attr-"));
+	const clean = { DIBS_AGENT: "", CLAUDECODE: "", CODEX_THREAD_ID: "", PI_CODING_AGENT: "", AI_AGENT: "" };
+	run(cwd, { ...clean, CLAUDECODE: "1" }, "create", "hosted");
+	run(cwd, clean, "create", "bare");
+	const all = JSON.parse(run(cwd, {}, "list", "--json"));
+	expect(all.find((t: any) => t.name === "hosted").created_by).toBe("claude-code");
+	expect(all.find((t: any) => t.name === "bare").created_by).toBe("cli");
+});
+
 test("sync with human filter leaves other tasks untouched", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "dibs-attr-")), file = `${dir}/t.jsonl`, remote = new Map<string, any>(); let n = 0;
 	const adapter = { name: "fake", list: async () => [...remote.values()], update: async () => {},

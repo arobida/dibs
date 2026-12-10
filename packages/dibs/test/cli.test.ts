@@ -80,3 +80,19 @@ test("concurrent creates from separate processes all persist", async () => {
 	const names = new Set(JSON.parse(run(cwd, "list", "--json").out).map((t: any) => t.name).filter((n: string) => /^t\d+$/.test(n)));
 	expect(names.size).toBe(20);
 }, 30000);
+
+test("errors: --json error object, unknown flag hint, export output", () => {
+	const cwd = mkdtempSync(join(tmpdir(), "dibs-cli-"));
+	mkdirSync(join(cwd, ".dibs"));
+	run(cwd, "create", "Alpha");
+	const nf = run(cwd, "start", "nope", "--json");
+	expect(nf.code).toBe(1);
+	expect(JSON.parse(nf.out).error).toContain("Task not found: nope");
+	const bad = run(cwd, "list", "--bogus");
+	expect(bad.code).toBe(1);
+	expect(bad.err.trim()).toContain("Unknown flag: --bogus");
+	expect(bad.err.trim().endsWith("See: dibs list --help")).toBe(true);
+	const j = run(cwd, "export", join(cwd, "o.txt"), "--json");
+	expect(JSON.parse(j.out)).toMatchObject({ action: "exported", count: 2, skipped: [] });
+	expect(run(cwd, "export", join(cwd, "o2.txt")).out).toContain("Exported 2 tasks to");
+});

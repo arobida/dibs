@@ -22,7 +22,9 @@ Commands:
   task <verb> …            Alias for list/ready/create/start/complete/edit/wait (MCP: todo_*)
 
 Global: -v/--version, -h/--help, --global, --json, --agent <host>
-Agents: always prefer dibs init -y or --json (non-interactive). Mutating setup/migrate/scope need --yes; preview with --dry-run.
+Agents: always prefer dibs init -y or --json (non-interactive).
+  Mutating setup/migrate/scope need --yes;
+  preview with --dry-run.
 See: dibs <command> --help`;
 
 const help: Record<string, string> = {
@@ -44,9 +46,11 @@ Examples:
   dibs ready --json
   dibs task ready --human me`,
 
-	create: `usage: dibs create [<name>] [--name n] [--description d] [--parent id] [--blocked-by a,b] [--human u] [--idempotency-key k] [--json]
+	create: `usage: dibs create [<name>] [--name n] [--description d]
+  [--parent id] [--blocked-by a,b] [--human u] [--idempotency-key k] [--json]
 
-Create a task. Pass the name as a positional or --name. Identical --idempotency-key returns the existing task.
+Create a task. Pass the name as a positional or --name.
+Identical --idempotency-key returns the existing task.
 
 Examples:
   dibs create "Ship CLI help" --description "Add Examples to --help"
@@ -73,7 +77,8 @@ Examples:
   dibs complete --id tmpj-31cbf7 --result "done" --json
   dibs complete tmpj-31cbf7 --result "new" --force`,
 
-	edit: `usage: dibs edit [<id>] [--id id] [--name n] [--description d] [--blocked-by a,b] [--human u] [--json]
+	edit: `usage: dibs edit [<id>] [--id id] [--name n] [--description d] [--blocked-by a,b]
+  [--human u] [--json]
 
 Edit a task; --human "" clears the human. At least one field flag is required.
 
@@ -81,9 +86,11 @@ Examples:
   dibs edit tmpj-31cbf7 --name "Renamed"
   dibs edit --id tmpj-31cbf7 --description "more detail" --json`,
 
-	init: `usage: dibs init [-y|--yes] [--from dex] [--adapter things|none] [--connect] [--install-agent] [--demo] [--dry-run] [--json]
+	init: `usage: dibs init [-y|--yes] [--from dex] [--adapter things|none] [--connect]
+  [--install-agent] [--demo] [--dry-run] [--json]
 
-Initialize an empty project store (or copy Dex tasks once). Agents should always pass -y or --json so prompts are skipped.
+Initialize an empty project store (or copy Dex tasks once).
+Agents should always pass -y or --json so prompts are skipped.
 
 Examples:
   dibs init -y --adapter none
@@ -91,9 +98,11 @@ Examples:
   dibs init -y --install-agent --agent cursor
   dibs init -y --dry-run`,
 
-	setup: `usage: dibs setup [pi|claude-code|codex|opencode|cursor] [--list] [--yes] [--dry-run] [--json]
+	setup: `usage: dibs setup [pi|claude-code|codex|opencode|cursor]
+  [--list] [--yes] [--dry-run] [--json]
 
-List agent setup status, or configure one agent. Mutating setup requires --yes; --list is the safe default.
+List agent setup status, or configure one agent. Mutating setup requires --yes;
+  --list is the safe default.
 
 Examples:
   dibs setup --list
@@ -194,7 +203,8 @@ Examples:
   dibs scope global --yes
   dibs scope --target project --yes`,
 
-	migrate: `usage: dibs migrate [.dibs|.agents/dibs] [--target .dibs|.agents/dibs] [--yes] [--dry-run] [--json]
+	migrate: `usage: dibs migrate [.dibs|.agents/dibs] [--target .dibs|.agents/dibs]
+  [--yes] [--dry-run] [--json]
 
 Move the project store folder. Only .dibs and .agents/dibs are allowed. Requires --yes to apply.
 

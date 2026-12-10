@@ -18,6 +18,10 @@ test("mcp server exposes the six task tools", async () => {
 		expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(["todo_create", "todo_edit", "todo_link", "todo_link_add", "todo_link_resolve", "todo_list", "todo_panel", "todo_status", "todo_wait"]);
 		const created = text(await client.callTool({ name: "todo_create", arguments: { name: "mcp thing", description: "" } }));
 		const id = /Created task (\S+)/.exec(created)![1];
+		const k = { name: "idem", description: "", idempotency_key: "k1", human: "bob" };
+		const i1 = /task (\S+)/.exec(text(await client.callTool({ name: "todo_create", arguments: k })))![1];
+		expect(/task (\S+)/.exec(text(await client.callTool({ name: "todo_create", arguments: k })))![1]).toBe(i1);
+		expect(text(await client.callTool({ name: "todo_list", arguments: { human: "bob" } }))).toContain("idem");
 		const pan = JSON.parse(text(await client.callTool({ name: "todo_panel", arguments: { view: "project" } })));
 		expect(pan.title).toMatch(/^Project tasks \(/);
 		expect(JSON.stringify(pan.rows)).toContain("mcp thing");

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -25,6 +25,13 @@ test("demo creates four tasks, plan.md links, the guide and the prompts", async 
 });
 
 test("one agent gets only the single prompt", async () => expect(Object.keys((await demo({ agents: 1 })).prompts)).toEqual(["single"]));
+
+test("demo accepts a folder whose only entry is an empty .dibs, refuses a non-empty one", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "dibs-demo-dir-")); mkdirSync(join(dir, ".dibs"));
+	expect((await demo({ dir, agents: 1 })).dir).toBe(dir);
+	const busy = mkdtempSync(join(tmpdir(), "dibs-demo-busy-")); mkdirSync(join(busy, ".dibs")); writeFileSync(join(busy, ".dibs", "todos.txt"), "");
+	await expect(demo({ dir: busy, agents: 1 })).rejects.toThrow("empty");
+});
 
 test("cli rejects --agents 2", () => {
 	const p = spawnSync("nub", [cli, "demo", "--agents", "2"], { encoding: "utf8", env: process.env });

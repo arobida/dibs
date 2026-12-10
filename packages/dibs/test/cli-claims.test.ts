@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFile } from "../src/core/tasks.ts";
@@ -75,4 +75,17 @@ test("a non-creator's --force is refused even when nothing needs forcing", () =>
 	const own = run("codex", "start", t2, "--force"); // creator's force with nothing to override
 	expect(own.code).toBe(0);
 	expect(own.out).not.toContain("(forced)");
+});
+
+test("complete refuses an open blocker; creator --force overrides; re-complete with --force still updates the result", () => {
+	run("codex", "create", "CBlocker");
+	const a = idOf("CBlocker");
+	run("codex", "create", "CBlocked", "--blocked-by", a);
+	const b = idOf("CBlocked");
+	const refused = run("codex", "complete", b);
+	expect(refused.code).toBe(1);
+	expect(refused.err).toContain(`wait for them (todo_wait / dibs wait ${a}), then complete again`);
+	expect(run("codex", "complete", b, "--force", "--result", "one").code).toBe(0);
+	expect(run("codex", "complete", b, "--force", "--result", "two").code).toBe(0);
+	expect(readFileSync(taskFile(), "utf8")).toContain('"result":"two"');
 });

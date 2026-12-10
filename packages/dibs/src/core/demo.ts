@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,10 @@ export type DemoResult = { dir: string; ids: { A: string; B: string; C: string; 
 
 export async function demo(opts: { dir?: string; agents: 1 | 3 }): Promise<DemoResult> {
 	const dir = opts.dir ?? mkdtempSync(join(tmpdir(), "dibs-demo-"));
-	if (existsSync(dir) && readdirSync(dir).length) throw new Error(`demo folder must be empty: ${dir}`);
+	const entries = existsSync(dir) ? readdirSync(dir) : [];
+	// An empty .dibs/ is the isolation step the bench creates first; anything else (including a non-empty .dibs/) is refused.
+	const sub = join(dir, ".dibs"), emptyDibs = entries.length === 1 && entries[0] === ".dibs" && statSync(sub).isDirectory() && readdirSync(sub).length === 0;
+	if (entries.length && !emptyDibs) throw new Error(`demo folder must be empty: ${dir}`);
 	mkdirSync(join(dir, ".dibs"), { recursive: true }); // a .dibs folder makes this a trusted dibs project of its own
 	const ctx: Ctx = { cwd: dir, trusted: () => true, sessionId: () => "dibs-demo", exec: async () => ({ stdout: "", stderr: "", code: 0 }) };
 	initStore(ctx);

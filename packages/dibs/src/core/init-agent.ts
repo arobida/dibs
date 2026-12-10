@@ -32,7 +32,7 @@ export function mcpCommand(pathEnv = process.env.PATH ?? ""): string[] {
 
 async function confirmSetup(agent: AgentHost): Promise<string | undefined> {
 	const scope = ["pi", "claude-code", "codex"].includes(agent) ? "USER/global agent configuration (Codex also writes a project skill)" : "project skill and MCP files";
-	return ask(`Set up dibs for ${agent}? Changes ${scope}; downstream security prompts are not bypassed. [y/N] `);
+	return ask(`Set up dibs for ${agent}? Changes ${scope}; downstream security prompts are not bypassed.\n[y/N] `);
 }
 
 export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options: {
@@ -78,7 +78,7 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 				const servers: unknown = JSON.parse(listed.stdout);
 				if (!Array.isArray(servers) || servers.some(server => !server || typeof server.name !== "string")) throw new Error("Invalid Codex MCP configuration");
 				if (servers.some(server => server.name === "dibs")) return result("pending", "Project skill preserved/installed. Existing dibs MCP server preserved; review it in Codex before making changes. Restart Codex; runtime tools remain unverified.");
-				await exec("codex", ["mcp", "add", "dibs", "--", ...mcp]);
+				await exec("codex", ["mcp", "add", "dibs", "--env", "DIBS_AGENT=codex", "--", ...mcp]);
 			} else {
 				const path = join(ctx.cwd, agent === "cursor" ? ".cursor/mcp.json" : "opencode.json");
 				const object = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -86,7 +86,7 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 				const key = agent === "cursor" ? "mcpServers" : "mcp";
 				if (!object(config) || (config[key] !== undefined && !object(config[key]))) return result("pending", `Invalid MCP object; ${path} preserved. Repair manually, then rerun init. Runtime tools unverified.`);
 				if (Object.hasOwn(config[key] ?? {}, "dibs")) return result("pending", `Existing dibs MCP entry in ${path} preserved; review conflicts manually. Restart the host; runtime tools unverified.`);
-				config[key] = { ...config[key], dibs: agent === "cursor" ? { command: mcp[0], args: mcp.slice(1) } : { type: "local", command: mcp, enabled: true } };
+				config[key] = { ...config[key], dibs: agent === "cursor" ? { command: mcp[0], args: mcp.slice(1), env: { DIBS_AGENT: "cursor" } } : { type: "local", command: mcp, enabled: true, environment: { DIBS_AGENT: "opencode" } } };
 				mkdirSync(dirname(path), { recursive: true });
 				const temp = `${path}.${randomUUID()}.tmp`;
 				try { writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 }); renameSync(temp, path); }

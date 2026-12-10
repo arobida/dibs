@@ -20,6 +20,10 @@ test("empty description on create is dropped; human is the current user", async 
 	expect(a).not.toContain("--description");
 	expect(a).toEqual(["create", "n", "--created-by", "me-agent", "--claim", "c1", "--human", "octo"]);
 });
+test("create: human \"\" means not given; human and idempotency_key pass through", async () => {
+	expect(await toolArgs("create", { name: "n", human: "" }, o)).toContain("octo");
+	expect(await toolArgs("create", { name: "n", human: "bob", idempotency_key: "k1" }, o)).toEqual(["create", "n", "--created-by", "me-agent", "--claim", "c1", "--human", "bob", "--idempotency-key", "k1"]);
+});
 test("human me resolves via user()", async () => {
 	expect(await toolArgs("list", { human: "me" }, o)).toEqual(["list", "--human", "octo"]);
 });

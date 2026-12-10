@@ -2,8 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Ctx } from "./ctx.ts";
 import { dibsHome } from "./store.ts";
+import { detectAgent } from "./agent-verification.ts";
 
-export const agentName = () => process.env.DIBS_AGENT || "cli";
+export const agentName = () => process.env.DIBS_AGENT || detectAgent() || "cli";
 
 // GitHub username of the person at the keyboard: DIBS_USER, else git config, else gh; cached in <dibsHome>/user so the lookup runs at most once. Never throws.
 export async function ghUser(ctx: Ctx): Promise<string | undefined> {

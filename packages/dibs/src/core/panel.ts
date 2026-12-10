@@ -36,4 +36,6 @@ export function panel(tasks: Task[], view: View, mine: Set<string>, max = 11): P
 export const glyph = { done: "✓", started: "◐", open: "○" } as const;
 
 // Plain-text form, for status lines and terminals without a widget API.
-export const panelText = (p: Panel) => [p.title, ...(p.empty ? [`  ${p.empty}`] : p.rows.map((r) => `  ${glyph[r.state]} #${r.id} ${r.name}`)), ...(p.more ? [`  +${p.more} more`] : [])].join("\n");
+// shortcut: truncates by code point, so wide characters can overflow; use a width-aware helper if that matters.
+export const panelText = (p: Panel, width?: number) => [p.title, ...(p.empty ? [`  ${p.empty}`] : p.rows.map((r) => `  ${glyph[r.state]} #${r.id} ${r.name}`)), ...(p.more ? [`  +${p.more} more`] : [])]
+	.map((line) => { const cps = [...line]; return width && cps.length > width ? `${cps.slice(0, width - 1).join("")}…` : line; }).join("\n");

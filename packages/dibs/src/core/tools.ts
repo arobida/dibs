@@ -20,6 +20,8 @@ export const descriptions = {
 	blockedBy: "Ids (or unique prefixes) of tasks that must complete first",
 	newName: "New task name",
 	newDescription: "New task details",
+	createHuman: "GitHub user in the loop; \"me\" for the current user; default: the current user",
+	idempotencyKey: "Retry-safe key: a repeat create with the same key returns the existing task instead of a duplicate",
 	editHuman: "GitHub user in the loop; \"me\" for the current user; \"\" clears it",
 	editBlockedBy: "Replaces the blocker list; [] clears it",
 	result: "Only with completed: what was done (default: Completed)",
@@ -55,7 +57,7 @@ export async function toolArgs(action: string, params: Record<string, any>, o: {
 	let args: string[];
 	// An array query matches tasks that match any of its items; each item is plain text, not search syntax.
 	if (action === "list") args = [...[p.ready ? "ready" : "list", ...queries(query).flatMap((q) => ["--query", q])], ...(human ? ["--human", human] : [])];
-	else if (action === "create") args = ["create", name, ...(description !== undefined ? ["--description", description] : []), ...(parent ? ["--parent", parent] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), "--created-by", o.creator, "--claim", o.claim, "--human", await o.user() ?? ""];
+	else if (action === "create") args = ["create", name, ...(description !== undefined ? ["--description", description] : []), ...(parent ? ["--parent", parent] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), "--created-by", o.creator, "--claim", o.claim, "--human", human || (await o.user() ?? ""), ...(p.idempotency_key !== undefined ? ["--idempotency-key", p.idempotency_key] : [])];
 	else if (action === "edit") args = ["edit", id, ...(name !== undefined ? ["--name", name] : []), ...(description !== undefined ? ["--description", description] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), ...(human !== undefined ? ["--human", human] : [])];
 	else if (p.status === "completed") args = ["complete", id, "--result", result || "Completed", "--claim", o.claim, "--completed-by", o.creator];
 	else if (result !== undefined) throw new Error("result is only for status completed");

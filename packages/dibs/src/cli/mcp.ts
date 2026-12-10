@@ -49,6 +49,8 @@ tool("todo_create", d.create, {
 	description: z.string().describe(d.description),
 	parent: z.string().optional().describe(d.parent),
 	blocked_by: z.array(z.string()).optional().describe(d.blockedBy),
+	human: z.string().optional().describe(d.createHuman),
+	idempotency_key: z.string().optional().describe(d.idempotencyKey),
 });
 tool("todo_edit", d.edit, {
 	id: Id,

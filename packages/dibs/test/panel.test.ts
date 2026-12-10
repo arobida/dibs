@@ -16,3 +16,11 @@ test("project and completed views, overflow and empty text", () => {
 	expect(panel(tasks, "project", new Set(), 2).more).toBe(1);
 	expect(panelText(panel([], "current", new Set()))).toBe("Current tasks (0/0)\n  No tasks worked on in this session yet");
 });
+
+test("panelText truncates rows to the given width", () => {
+	const p = panel([t("a", { name: "x".repeat(240) })], "project", new Set());
+	const lines = panelText(p, 40).split("\n");
+	expect(Math.max(...lines.map((l) => [...l].length))).toBe(40);
+	expect(lines[1].endsWith("…")).toBe(true);
+	expect(panelText(p)).toContain("x".repeat(240));
+});

@@ -57,7 +57,7 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 - To put a task link in a Markdown file, use `todo_link_add`, which writes it under the heading you name. Never type a `dibs://` URL yourself.
 - Ids accept a unique prefix: `dibs start a1b` works when only one id starts with `a1b`.
 - Keep the name short. Put details, context, and acceptance criteria in `--description`.
-- Run `start` before you begin a task. A started task stays claimed until `complete`. `start` refuses a task while any of its blockers is open. `--force` overrides another agent's claim or an open block, and only the session that created the task may use it. If you didn't create the task, report the claim or block and stop.
+- Run `start` before you begin a task. A started task stays claimed until `complete`. `start` refuses a task in two cases. If it is blocked by open tasks, call `todo_wait` with the blocker ids (the error names them), then start the task again. If another session claimed it and you did not create it, report the claim and stop; do not use `--force`. `--force` overrides a claim or block only for the session that created the task.
 - Run `complete --result "..."` when the task is done. The result states what changed, in one line.
 - `ready` lists unblocked work. Pick from it before starting anything else.
 - `list` and `ready` print one line per task. Add `--json` for machine-readable output.

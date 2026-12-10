@@ -18,6 +18,12 @@
 - The Things `config.json` schema says the token is entered at the hidden `dibs init --connect` prompt or set with `DIBS_THINGS_TOKEN`; it no longer names the removed `/todos connect things` command.
 - `nub run release` reads the npm and JSR tokens from the macOS Keychain (`npm-token`, `jsr-token`); a `jsr-token` entry also publishes core to JSR without `--jsr`.
 - Prereleases publish as `X.Y.Z-dev.N` under the npm `dev` dist-tag: `npm install @dibs.ai/dibs@dev`. `latest` stays on stable releases.
+- Breaking: `complete` refuses a task while any of its blockers is open, as `start` already did; the creator's `--force` overrides. The blocked error names `todo_wait` / `dibs wait` with the blocker ids, and the dibs skill tells a blocked agent to wait and retry instead of stopping.
+- `created_by` and `completed_by` name the host agent (`claude-code`, `codex`, `pi`) when `DIBS_AGENT` is unset. The Claude Code plugin and `dibs setup` for Codex, Cursor and opencode set `DIBS_AGENT` in the MCP server's environment; existing MCP entries are not rewritten.
+- MCP and Pi `todo_create` take `idempotency_key` and `human`, like `create --idempotency-key` and `--human`.
+- With `--json`, CLI errors print `{"error": "..."}` on stdout (exit 1). Unknown flags print `Unknown flag: --x` and the command's `--help`. `export --json` prints `{action, file, count, skipped}` (plus `text` without a file); `export <file>` prints the count.
+- The Hello World task in a new store gets a project-prefixed id (`proj-1a2b3c`), not a UUID. `demo --dir` accepts a folder holding only an empty `.dibs/`.
+- `dibs panel` truncates rows to the terminal width (`COLUMNS`). Help lines fit in 100 columns. `init` prompts print no cursor escapes under `NO_COLOR=1` or `TERM=dumb`. `doctor` lists each config path once.
 
 ## 0.1.8
 

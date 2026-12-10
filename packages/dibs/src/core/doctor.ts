@@ -32,7 +32,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		const globalRoot = dibsHome();
 		const hasGlobal = globalHomeReady(globalRoot);
 		add("global-home", hasGlobal ? "pass" : s.scope === "temp" || s.file ? "warn" : "error", hasGlobal ? `Global dibs directory ready: ${globalRoot}` : `Global dibs directory missing or incomplete: ${globalRoot}. Run dibs init to create it.`);
-		add("config", "pass", `Configuration readable: ${join(globalRoot, "config.json")}, ${join(s.local, "config.json")}, ${join(s.base, "config.json")} (absent configuration uses defaults)`);
+		add("config", "pass", `Configuration readable: ${[...new Set([join(globalRoot, "config.json"), join(s.local, "config.json"), join(s.base, "config.json")])].join(", ")} (absent configuration uses defaults)`);
 		try {
 			accessSync(file, constants.R_OK | constants.W_OK);
 			const lines = readFileSync(file, "utf8").split("\n");

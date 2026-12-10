@@ -250,7 +250,7 @@ try {
 		if (!views.includes(view)) throw new Error(`panel view must be one of ${views.join(", ")}`);
 		const tasks = JSON.parse(await runFile(storeFile(ctx, settings(ctx, v.global)), ["list"]));
 		const p = panel(tasks, view, new Set(v.mine?.split(",").filter(Boolean)));
-		out(v.json ? JSON.stringify(p) : panelText(p));
+		out(v.json ? JSON.stringify(p) : panelText(p, process.stdout.columns || Number(process.env.COLUMNS) || undefined));
 	}
 	else if (cmd === "wait") {
 		const ids = [v.id, arg, ...rest].filter((x): x is string => !!x);
@@ -291,7 +291,7 @@ try {
 			args = ["create", name, ...opt("description"), ...opt("parent"), ...opt("blocked-by"), ...opt("idempotency-key"), "--created-by", agentName(), "--claim", cliClaim, "--human", who ?? await ghUser(ctx) ?? ""];
 		}
 		else if (cmd === "edit") {
-			if (!v.name && v.description === undefined && v["blocked-by"] === undefined && v.human === undefined) throw new Error("edit needs --name, --description, --blocked-by or --human");
+			if (!v.name && v.description === undefined && v["blocked-by"] === undefined && v.human === undefined) throw new Error("edit needs --name, --description, --blocked-by or --human\n  List ids: dibs list --json");
 			args = ["edit", needArg("id", "dibs edit <id> --name <n>", "List ids: dibs list --json"), ...opt("name"), ...opt("description"), ...opt("blocked-by"), ...(who === undefined ? [] : ["--human", who])];
 		}
 		else if (cmd === "start") args = ["start", needArg("id", "dibs start <id>", "List ids: dibs ready --json"), "--claim", cliClaim, ...(v.force ? ["--force"] : [])];
@@ -310,7 +310,7 @@ try {
 		if (v.json && (cmd === "create" || cmd === "start" || cmd === "complete" || cmd === "edit")) args.push("--json");
 		const raw = await runFile(storeFile(ctx, settings(ctx, v.global)), args);
 		if (cmd === "export") {
-			const { text, skipped } = JSON.parse(raw);
+			const { text, skipped } = JSON.parse(raw), count = text.split("\n").filter(Boolean).length;
 			if (arg) {
 				const path = resolve(cwd, home(arg));
 				try { writeFileSync(path, text, { flag: "wx" }); } // wx: never overwrite
@@ -318,7 +318,10 @@ try {
 					if (error?.code === "EEXIST") throw new Error(`${arg} already exists; export refuses to overwrite.\n  dibs export                  # stdout\n  dibs export out-2.txt`);
 					throw error;
 				}
-			} else process.stdout.write(text);
+				if (v.json) out(JSON.stringify({ action: "exported", file: path, count, skipped }));
+				else out(`Exported ${count} tasks to ${arg}`);
+			} else if (v.json) out(JSON.stringify({ action: "exported", file: null, count, skipped, text }));
+			else process.stdout.write(text);
 			if (skipped.length) console.error(`Not exported (todo.txt would misread these names):\n${skipped.join("\n")}`);
 		} else if (cmd === "list" || cmd === "ready") {
 			out(v.json ? raw : JSON.parse(raw).map((t: any) => `[${t.completed ? "x" : t.started_at ? "~" : " "}] ${t.id} ${t.name}${t.human ? ` @${t.human}` : ""}`).join("\n"));
@@ -327,6 +330,12 @@ try {
 		} else out(raw);
 	}
 } catch (e: any) {
-	console.error(e.message ?? String(e));
+	let msg: string = e.message ?? String(e);
+	if (e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+		const flag = /'(-[^']*)'/.exec(msg)?.[1] ?? "", sub = process.argv.slice(2).find((a) => !a.startsWith("-"));
+		msg = `Unknown flag: ${flag}\n  See: dibs ${sub ? `${sub} ` : ""}--help`;
+	}
+	if (process.argv.includes("--json")) console.log(JSON.stringify({ error: msg }));
+	else console.error(msg.startsWith("Task not found:") ? `${msg}\n  List ids: dibs list --json` : msg);
 	process.exit(1);
 }

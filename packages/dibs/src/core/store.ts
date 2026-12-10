@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { home, readJsonl, withLock, withLockSync } from "./util.ts";
-import { findId, runFile } from "./tasks.ts";
+import { findId, newId, runFile } from "./tasks.ts";
 
 const { name, version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 // Pinned to this install's version so editors validate against the options it supports. scripts/bump.ts tags releases <name>@<version>.
@@ -124,7 +124,7 @@ export function settings(ctx: Ctx, forceGlobal = false): Settings {
 	return { adapters: config.adapters ?? {}, file, scope: temp ? "temp" : scope, root: cwd, base, local, name, id, registered: !!record };
 }
 
-export const helloWorld = () => JSON.stringify({ id: randomUUID(), name: "Hello World", completed: false, created: new Date().toISOString().slice(0, 10), started_at: null }) + "\n";
+export const helloWorld = (file: string) => JSON.stringify({ id: newId(file, []), name: "Hello World", completed: false, created: new Date().toISOString().slice(0, 10), started_at: null }) + "\n";
 
 // Explicit initialization checks/creates the global dibs directory and creates an empty durable store, never the onboarding task.
 export function initStore(ctx: Ctx, global = false): string {
@@ -159,7 +159,7 @@ export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 	mkdirSync(todos, { recursive: true });
 	ensureConfig(s.base);
 	// Hello World onboards installation and new permanent stores; other temp stores start empty.
-	try { writeFileSync(file, seed ?? (s.scope === "temp" && !installing ? "" : helloWorld()), { flag: "wx", mode: 0o600 }); }
+	try { writeFileSync(file, seed ?? (s.scope === "temp" && !installing ? "" : helloWorld(file)), { flag: "wx", mode: 0o600 }); }
 	catch (error: any) { if (error.code === "EEXIST") return file; throw error; }
 	return file;
 }

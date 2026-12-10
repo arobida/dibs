@@ -46,7 +46,7 @@ const session = (c: string) => (c.startsWith("cli:") ? c : c.replace(/:\d+$/, ""
 const ids = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
 // Short project-prefixed ids (like Dex/Beads) so agents copy a few characters, not a UUID.
 const prefix = (file: string) => (basename(file).replace(/\.todos\.jsonl$/, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4) || "task");
-const newId = (file: string, items: Task[]): string => { for (;;) { const id = `${prefix(file)}-${randomBytes(4).toString("hex").slice(0, 6)}`; if (!items.some((t) => t.id === id)) return id; } };
+export const newId = (file: string, items: Task[]): string => { for (;;) { const id = `${prefix(file)}-${randomBytes(4).toString("hex").slice(0, 6)}`; if (!items.some((t) => t.id === id)) return id; } };
 /** Resolves an exact task id, or a unique id prefix (with or without the project prefix). Throws if none or several match. */
 export function findId(items: Task[], ref: string, file: string): string {
 	if (items.some((t) => t.id === ref)) return ref;
@@ -173,8 +173,8 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 		if (option("--force") && !force) throw new Error(`Task ${value}: --force refused; only its creator (${found.created_session}) may force it. Retry without force, and if the task is blocked or claimed, report that and stop.`);
 		const claimed = (action === "start" || action === "complete") && !!owner && owner !== claim && live(found);
 		if (claimed && !force) throw new Error(`Task ${value} is claimed by ${owner}`);
-		const open = action === "start" ? (found.blocked_by ?? []).filter((b) => items.find((i) => i.id === b)?.completed === false) : [];
-		if (open.length && !force) throw new Error(`Task ${value} is blocked by open task(s) ${open.join(", ")}; finish them first`);
+		const open = action === "start" || (action === "complete" && !found.completed) ? (found.blocked_by ?? []).filter((b) => items.find((i) => i.id === b)?.completed === false) : [];
+		if (open.length && !force) throw new Error(`Task ${value} is blocked by open task(s) ${open.join(", ")}; wait for them (todo_wait / dibs wait ${open.join(" ")}), then ${action} again`);
 		forced = force && (claimed || open.length > 0);
 		if (action === "start") {
 			if (found.started_at && !forced) {

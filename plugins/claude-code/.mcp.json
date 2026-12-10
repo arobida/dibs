@@ -1,1 +1,1 @@
-{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"]}}}
+{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"],"env":{"DIBS_AGENT":"claude-code"}}}}
