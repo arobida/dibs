@@ -69,13 +69,14 @@ local function run(name, a)
   sh({ dir .. "/bin/dibs", "create", "seed task alpha" }, { cwd = dir, env = env })
   os.remove(dir .. "/shim.log")
   if a.setup then a.setup(dir) end
-  if a.trust then L.trust("add", dir) end
 
-  -- rex do runs from the user's terminal, so its PATH is the interactive one.
-  local win, b = L.tab(name, dir, 'export ROOT="$1" DIR="$2" PATH="$2/bin:$3" DIBS_HOME="$2/home"; ' .. a.cmd, root, dir, os.getenv("PATH"))
-
-  local step = "start"
+  -- Trust and the tab are made inside pcall, so a failure here still revokes trust in ~/.claude.json and removes dir.
+  local step, win = "start", nil
   local ok, e = pcall(function()
+    if a.trust then L.trust("add", dir) end
+    -- rex do runs from the user's terminal, so its PATH is the interactive one.
+    local b
+    win, b = L.tab(name, dir, 'export ROOT="$1" DIR="$2" PATH="$2/bin:$3" DIBS_HOME="$2/home"; ' .. a.cmd, root, dir, os.getenv("PATH"))
     if a.open then
       expect(b, { a.open.ready }, 60, nil, a.open.dismiss)
       type_line(b, a.open.line)
@@ -97,13 +98,14 @@ local function run(name, a)
       expect(b, { "Project tasks (3 open)", "beta from another agent" }, 15)
       -- Another agent completing a task (what ends a todo_wait) must reload the panel too.
       step = "live completion"
-      local id = sh({ dir .. "/bin/dibs", "create", "gamma to complete" }, { cwd = dir, env = env }):match("task (%S+)")
+      local out = sh({ dir .. "/bin/dibs", "create", "gamma to complete" }, { cwd = dir, env = env })
+      local id = out:match("task (%S+)") or error({ error = "no task id in: " .. out }, 0)
       expect(b, { "Project tasks (4 open)" }, 15)
       sh({ dir .. "/bin/dibs", "complete", id }, { cwd = dir, env = env })
       expect(b, { "Project tasks (3 open)" }, 15)
     end
   end)
-  L.close(win)
+  if win then L.close(win) end
   if a.trust then pcall(L.trust, "remove", dir) end
   sh({ "rm", "-rf", dir })
   if ok then return { agent = name, ok = true } end

@@ -18,8 +18,9 @@ local function append(p, s) local f = assert(io.open(p, "a")); f:write(s); f:clo
 local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
 local function block(name) return assert(read(AG .. "/" .. name), "no agent " .. name):match(" (%S+)$") end
 -- Counts lines holding a fixed string in the files a shell glob matches; 0 when none exist.
+-- Transcripts are JSONL, so the needle is JSON-escaped first: a prompt with " or \ would never match raw.
 local function grepc(glob, needle)
-  local r = rex.exec({ "sh", "-c", "cat " .. glob .. ' 2>/dev/null | grep -cF -- "$1"', "sh", needle })
+  local r = rex.exec({ "sh", "-c", "cat " .. glob .. ' 2>/dev/null | grep -cF -- "$1"', "sh", rex.json.encode(needle):sub(2, -2) })
   return tonumber(r and r.stdout:match("%d+")) or 0
 end
 

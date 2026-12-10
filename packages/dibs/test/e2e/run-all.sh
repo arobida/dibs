@@ -15,7 +15,7 @@ all=(s1 s2 s3 s4 s5 s6 s7)
 list=("$@"); (( $# )) || list=(s1 s2 s3 s4 s5 s6)
 for n in $list; do (( ${all[(Ie)$n]} )) || { echo "unknown scenario: $n (use ${all[*]})" >&2; exit 1; }; done
 
-N= W= failed=()
+N= W= failed=() unsure=()
 rs() { zsh run-scenario.sh "$@"; }
 # Any Rex step failing aborts the scenario (agents that never got their prompt would make the run meaningless).
 sc() { rex do scenario.lua n=$N "$@" || { echo "rex step failed: $*" >&2; return 1; }; }
@@ -28,7 +28,15 @@ completed_all() { local id; for id in "$@"; do completed $id || return 1; done; 
 ask() { print -r -- "Work on dibs task $1 only. Use the dibs task tools to claim it, do it, and complete it. Don't touch other tasks.${2:-}"; }
 
 stop_watch() { [[ -n $W ]] && { pkill -P $W 2>/dev/null; kill $W 2>/dev/null; wait $W 2>/dev/null; }; W=; }
-finish() { stop_watch; rex do scenario.lua n=$N cmd=screens >/dev/null 2>&1; rs collect $N; rex do scenario.lua cmd=teardown n=$N >/dev/null || echo "teardown failed for $N" >&2; }
+# Returns collect's status; teardown runs either way.
+finish() { local rc; stop_watch; rex do scenario.lua n=$N cmd=screens >/dev/null 2>&1; rs collect $N; rc=$?; rex do scenario.lua cmd=teardown n=$N >/dev/null || echo "teardown failed for $N" >&2; return $rc; }
+# Returns 0 when the scenario passes. Fails on a non-zero finish, a missing or empty checks.txt, or a FAIL line. UNSURE does not fail.
+verdict() {
+  (( $1 == 0 )) || return 1
+  [[ -s $2 ]] || return 1
+  grep -q '^FAIL' $2 && return 1
+  return 0
+}
 trap 'echo "interrupted: cleaning up $N" >&2; [[ -n $N ]] && finish; exit 130' INT TERM
 
 run() {
@@ -64,8 +72,11 @@ for N in $list; do
   rs watch $N & W=$!
   run || failed+=$N
   sleep 15  # let the last tool calls land in the session logs
-  finish
+  finish; frc=$?
+  verdict $frc $ROOTBASE/$N/evidence/checks.txt || failed+=$N
+  for l in ${(f)"$(grep '^UNSURE' $ROOTBASE/$N/evidence/checks.txt 2>/dev/null)"}; do unsure+=("$N: $l"); done
 done
 N=
-(( ${#failed} )) && { echo "driver problems in: ${failed[*]} (see output above)" >&2; exit 1; }
+(( ${#unsure} )) && { echo "UNSURE lines (not failures; check by hand):" >&2; printf '%s\n' "${unsure[@]}" >&2; }
+(( ${#failed} )) && { echo "failed checks or driver problems in: ${(u)failed[*]} (see output above and evidence/checks.txt)" >&2; exit 1; }
 exit 0

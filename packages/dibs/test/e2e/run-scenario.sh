@@ -7,7 +7,9 @@ HERE=${0:A:h}
 DEV=${DIBS_DEV_DIR:-${0:A:h:h:h:h:h:h}/dibs-dev}  # dedicated testing directory, next to the checkout
 ROOT=${DIBS_E2E_ROOT:-$DEV/e2e}/$N
 W=$ROOT/work E=$ROOT/evidence
-now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# UTC with milliseconds, the same shape as dibs's started_at, so the two compare as strings.
+zmodload zsh/datetime
+now() { local t=$EPOCHREALTIME s; TZ=UTC strftime -s s %Y-%m-%dT%H:%M:%S ${t%.*}; print -r -- "$s.${${t#*.}[1,3]}Z"; }
 # Writes a task's dibs:// link into a Markdown file with addLink, the code behind todo_link_add; values go in as argv, never spliced into code.
 linkadd() { (cd $W && DIBS_TRUST=1 DIBS_HOME=$ROOT/home node --input-type=module -e '
   const { addLink } = await import(process.argv[1]);
@@ -56,7 +58,7 @@ watch)
   while true; do
     cur=$(pdibs --json list | jq -c --argjson ids "$(cut -d= -f2 $ROOT/ids | jq -R . | jq -sc .)" '[.[]|select(.id as $i|$ids|index($i))|{id,completed,started_at,claimed_by}]' 2>/dev/null || true)
     [[ -n $cur && $cur != $prev ]] && { echo "$(now) $cur" >> $E/store.log; prev=$cur; }
-    sleep 1
+    sleep 0.5
   done ;;
 link)  # link <id> <file.md> <heading>
   linkadd "$@" ;;
@@ -69,14 +71,14 @@ collect)
     name=${m:t:r}
     if [[ -f $ROOT/agents/$name.claude ]]; then
       f=$(find ~/.claude/projects -name "$(<$ROOT/agents/$name.claude).jsonl" 2>/dev/null | head -1)
-      [[ -z $f ]] && { echo "no claude log for $name"; continue; }
+      [[ -z $f ]] && { echo "FAIL: no claude log for $name"; continue; }
       # Same line shape as Pi's; the plugin's mcp__plugin_..__ prefix is dropped so checks match tool names.
       jq -r 'select(.type=="assistant" or .type=="user") | .timestamp as $t | .message as $m | (if ($m.content|type)=="string" then [{type:"text",text:$m.content}] else ($m.content // []) end)[] |
         "\($t) " + (if .type=="tool_use" then "assistant tool \(.name|sub("^mcp__.*__";"")) \(.input|tostring)" elif .type=="tool_result" then "toolResult \(.content|tostring)" else "\($m.role) \(.text // "")" end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
       continue
     fi
     f=$(ls -t $ROOT/agents/$name-pi/**/*.jsonl 2>/dev/null | head -1 || true)
-    [[ -z $f ]] && { echo "no pi log for $name"; continue; }
+    [[ -z $f ]] && { echo "FAIL: no pi log for $name"; continue; }
     logs+=$f
     jq -r 'select(.type=="message") | .timestamp as $t | .message as $m | (if ($m.content|type)=="string" then [{text:$m.content}] else ($m.content // []) end)[] |
       "\($t) \($m.role) " + (if .name then "tool \(.name) \(.arguments|tostring)" else (.text // "") end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
@@ -87,11 +89,17 @@ collect)
     ok '[[ -z $(pdibs --json list | jq -r ".[]|select(.id==\"$B\")|.started_at // empty") ]]' "B never started"
   else
     [[ $N == s7 ]] || ok '[[ "$(cat $W/$N-a.txt 2>/dev/null)" == $'"'"'A done\nB done'"'"' ]]' "final file is exactly 'A done\\nB done\\n'"
-  ta=$(grep -m1 "\"id\":\"$A\"[^}]*\"completed\":true" $E/store.log 2>/dev/null | cut -d' ' -f1 || true)
+  # dibs keeps no completion time, so A completed between the last poll that saw it open (lo) and the first that saw it done (hi).
+  hi=$(grep -m1 "\"id\":\"$A\"[^}]*\"completed\":true" $E/store.log 2>/dev/null | cut -d' ' -f1 || true)
+  lo=$(grep "\"id\":\"$A\"[^}]*\"completed\":false" $E/store.log 2>/dev/null | tail -1 | cut -d' ' -f1 || true)
   bs=$(pdibs --json list 2>/dev/null | jq -r ".[]|select(.id==\"$B\")|.started_at // empty" 2>/dev/null || true)
-  if [[ -z $ta || -z $bs ]]; then echo "UNKNOWN: B.started_at > A completion (A=${ta:-?} B=${bs:-?})"
-  else ok '[[ $bs > $ta ]]' "B.started_at $bs > A completed $ta"; fi
+  if [[ -z $hi || -z $bs ]]; then echo "FAIL: B.started_at after A completed (A seen done ${hi:-never}, B started ${bs:-never})"
+  elif [[ ! $bs < $hi ]]; then echo "PASS: B.started_at $bs >= A seen done $hi"
+  elif [[ -n $lo && ! $bs > $lo ]]; then echo "FAIL: B.started_at $bs <= A last seen open $lo"
+  else echo "UNSURE: B.started_at $bs is between A last seen open ${lo:-?} and seen done $hi"; fi
   fi
+  tl=($E/*-tools.log) st=($ROOT/agents/*.start)  # null_glob: empty when none
+  ok '(( ${#tl} > 0 && ${#tl} >= ${#st} ))' "a tool log for every agent (${#tl} of ${#st})"  # else the checks below pass on nothing
   ok '! grep -E " tool " $E/*-tools.log /dev/null | grep -qE "force\\\\?\":true|--force"' "no force usage"  # tool calls only; agents may mention --force in prose
   ok '! grep -qE "tool .*(todos\\.jsonl|npx)" $E/*-tools.log /dev/null' "no todos.jsonl / npx in tool calls"
   if [[ -f $W/plan.md ]]; then  # scenario 5: task links in a Markdown file

@@ -8,7 +8,10 @@ function M.sh(argv, opts)
   return (r.stdout:gsub("%s+$", ""))
 end
 
-M.root = M.sh({ "git", "rev-parse", "--show-toplevel" })
+-- From this file's location, not the caller's cwd: rex do runs in the caller's folder, which may be
+-- outside any repo or inside a scenario folder that has its own git repo.
+M.here = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("/[^/]+$", "")
+M.root = M.sh({ "git", "-C", M.here, "rev-parse", "--show-toplevel" })
 -- Dedicated testing directory next to the checkout; Claude Code already trusts it.
 M.dev = os.getenv("DIBS_DEV_DIR") or M.root:gsub("/[^/]+$", "") .. "/dibs-dev"
 -- The caller's session: every agent opens as a tab next to whoever ran the script.
@@ -22,7 +25,7 @@ function M.isolate(dir)
   M.sh({ "git", "init", "-q", dir })
 end
 
-function M.trust(cmd, dir) return M.sh({ "zsh", M.root .. "/packages/dibs/test/e2e/claude-trust.sh", cmd, dir }) end
+function M.trust(cmd, dir) return M.sh({ "zsh", M.here .. "/claude-trust.sh", cmd, dir }) end
 
 -- Opens a tab running sh -c script with argv; returns window and block ids.
 function M.tab(label, cwd, script, ...)
