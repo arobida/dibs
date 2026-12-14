@@ -1,12 +1,26 @@
 {
-  "version": 2,
   "skills": {
+    "codebase-design": {
+      "commit": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "improve-codebase-architecture": {
+      "commit": "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf",
+      "computedHash": "5d69191136d3a0d622ff3a4a07dfa96ec286326380946b8a5e335d5cb6f6b8bc",
+      "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "technical-writing": {
-      "source": "riekelt/technical-writer",
       "commit": "85e53729dd959a2795d593d6769068e342cf3486",
-      "sourceType": "github",
+      "computedHash": "1887649c89f345364dc4d0cb58f0f6fa1b4b6fd52286eecdc2823585d3109015",
       "skillPath": "plugins/technical-writer/skills/technical-writing/SKILL.md",
-      "computedHash": "1887649c89f345364dc4d0cb58f0f6fa1b4b6fd52286eecdc2823585d3109015"
+      "source": "riekelt/technical-writer",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
