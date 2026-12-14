@@ -96,3 +96,18 @@ test("errors: --json error object, unknown flag hint, export output", () => {
 	expect(JSON.parse(j.out)).toMatchObject({ action: "exported", count: 2, skipped: [] });
 	expect(run(cwd, "export", join(cwd, "o2.txt")).out).toContain("Exported 2 tasks to");
 });
+
+test("prime prints workflow context and ready tasks, wraps for hooks, and is silent when untrusted", () => {
+	const cwd = mkdtempSync(join(tmpdir(), "dibs-cli-"));
+	const id = /task (\S+)/.exec(run(cwd, "create", "Prime me").out)![1];
+	const text = run(cwd, "prime").out;
+	expect(text).toContain("Ready tasks:");
+	expect(text).toContain(`${id} Prime me`);
+	const hook = JSON.parse(run(cwd, "prime", "--hook-json").out);
+	expect(hook.hookSpecificOutput.hookEventName).toBe("SessionStart");
+	expect(hook.hookSpecificOutput.additionalContext).toContain(id);
+	const bare = mkdtempSync(join(tmpdir(), "dibs-bare-"));
+	const p = spawnSync("node", [cli, "prime", "--hook-json"], { cwd: bare, env: { ...process.env, DIBS_HOME: home, DIBS_TRUST: "" } });
+	expect(p.status).toBe(0);
+	expect(String(p.stdout)).toBe("");
+});

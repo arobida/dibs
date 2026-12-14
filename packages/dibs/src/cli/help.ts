@@ -2,7 +2,7 @@
 
 export const commands = [
 	"list", "ready", "create", "start", "complete", "edit", "init", "setup", "import", "export",
-	"demo", "doctor", "sync", "link", "resolve", "panel", "wait", "mcp", "scope", "migrate", "task",
+	"demo", "doctor", "sync", "link", "resolve", "panel", "prime", "wait", "mcp", "scope", "migrate", "task",
 ] as const;
 
 export type Command = (typeof commands)[number];
@@ -16,6 +16,7 @@ Commands:
   init, setup, doctor      Initialize store, configure an agent, verify install
   import, export           Read or write todo.txt
   demo, sync, panel, wait  Demo folder, adapter sync, panel text, block on tasks
+  prime                    Session context: workflow note plus ready tasks (--hook-json)
   link, resolve            Make or follow dibs:// links
   mcp                      Serve task tools over MCP (stdio)
   scope, migrate           Move store scope or project folder (.dibs|.agents/dibs)
@@ -36,6 +37,15 @@ Examples:
   dibs list
   dibs list --query docs --json
   dibs task list --human me`,
+
+	prime: `usage: dibs prime [--hook-json]
+
+Print short workflow context and up to 10 ready tasks. Prints nothing in an untrusted
+folder. --hook-json wraps it as Claude Code SessionStart hook output.
+
+Examples:
+  dibs prime
+  dibs prime --hook-json`,
 
 	ready: `usage: dibs ready [--human u|me] [--json]
 

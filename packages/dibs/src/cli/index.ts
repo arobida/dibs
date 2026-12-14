@@ -22,6 +22,7 @@ import { completeTask, createTask, editTask, exportTodos, importTodos, listTasks
 import { formatResult, taskLine } from "../core/format.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import type { Ctx } from "../core/ctx.ts";
+import { prime, primeHookJson } from "../core/prime.ts";
 import { panel, panelText, views, type View } from "../core/panel.ts";
 import { commandHelp, commands, rootHelp } from "./help.ts";
 
@@ -39,7 +40,7 @@ const ctx: Ctx = {
 
 const cliClaim = `cli:${process.env.DIBS_SESSION ?? agentName()}`;
 
-const globalFlags = new Set(["install-agent", "yes", "list", "demo", "agents", "dir", "connect", "agent", "adapter", "from", "global", "json", "help", "version", "query", "description", "parent", "blocked-by", "human", "name", "result", "mine", "force", "timeout", "dry-run", "remove", "stdin", "id", "target", "idempotency-key"]);
+const globalFlags = new Set(["install-agent", "yes", "list", "demo", "agents", "dir", "connect", "agent", "adapter", "from", "global", "json", "help", "version", "query", "description", "parent", "blocked-by", "human", "name", "result", "mine", "force", "timeout", "dry-run", "remove", "stdin", "id", "target", "idempotency-key", "hook-json"]);
 
 const commandFlags: Record<string, Set<string>> = {
 	list: new Set(["query", "human", "json", "global", "agent"]),
@@ -57,6 +58,7 @@ const commandFlags: Record<string, Set<string>> = {
 	sync: new Set(["dry-run", "json", "global", "agent"]),
 	link: new Set(["id", "json", "global", "agent"]),
 	resolve: new Set(["target", "json", "global", "agent"]),
+	prime: new Set(["hook-json", "global", "agent"]),
 	panel: new Set(["mine", "json", "global", "agent"]),
 	wait: new Set(["id", "timeout", "json", "global", "agent"]),
 	mcp: new Set(["global", "agent"]),
@@ -76,7 +78,7 @@ try {
 			global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
 			query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" },
 			name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" },
-			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" }, remove: { type: "boolean" },
+			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" }, remove: { type: "boolean" }, "hook-json": { type: "boolean" },
 		},
 	});
 	if (v.version) { console.log(version); process.exit(0); }
@@ -253,6 +255,10 @@ try {
 			const message = await migrate(ctx, target);
 			out(v.json ? JSON.stringify({ action: "migrate", target, message }) : message);
 		}
+	}
+	else if (cmd === "prime") {
+		const text = prime(ctx, v.global);
+		if (text) out(v["hook-json"] ? primeHookJson(text) : text);
 	}
 	else if (cmd === "panel") {
 		const view = (arg ?? "project") as View;

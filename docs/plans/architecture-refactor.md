@@ -1,6 +1,6 @@
 # Plan: give core a typed task API, one tool flow and one agent table
 
-Status: tasks 0 to 11 done; task 12 waits on the S3 open question; task 13 (UI test run) not run. Source: an architecture review of `main` at `f72d05c`, plus a comparison with the setup code of Dex (`dcramer/dex`) and Beads (`steveyegge/beads`). Every task keeps tool replies, CLI output and the `runFile` export byte-for-byte compatible, so nothing changes for users, agents or JSR consumers.
+Status: done. Tasks 0 to 13 complete; Codex has no hook mechanism, so task 12 covers Claude Code only. Source: an architecture review of `main` at `f72d05c`, plus a comparison with the setup code of Dex (`dcramer/dex`) and Beads (`steveyegge/beads`). Every task keeps tool replies, CLI output and the `runFile` export byte-for-byte compatible, so nothing changes for users, agents or JSR consumers.
 
 ## Findings
 
@@ -70,7 +70,7 @@ Order: 0 first. 1, 2, 3 run in sequence (same file). 4 can run beside 1 to 3. 5 
 
 ## Open questions
 
-- S3: is a SessionStart context block worth its tokens in every session, or is the skill enough? Task 12 waits on this.
+- S3: decided: yes, add the SessionStart hook (task 12).
 
-- A7: keep the `.pi-do` fallback, or migrate on open? The plan keeps it.
-- Export the typed functions from the JSR entry point too, or keep JSR at `runFile` only? The plan keeps JSR unchanged.
+- A7: decided: drop the `.pi-do` fallback entirely (breaking, noted in CHANGELOG).
+- JSR entry point: decided: keep JSR at `runFile` only.

@@ -79,6 +79,9 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 			if (config?.plugins && Object.hasOwn(config.plugins, "dibs@dibs")) {
 				evidence = true;
 				add("warn", `Claude dibs plugin configured in ${path}; installation and runtime loading not verified.`);
+				const hooks = [config.plugins["dibs@dibs"]].flat().map((e: any) => typeof e?.installPath === "string" ? readJson(join(e.installPath, "hooks/hooks.json")) : undefined);
+				const has = hooks.some((h) => (h?.hooks?.SessionStart ?? []).some((g: any) => (g.hooks ?? []).some((x: any) => /\bprime\b/.test(x?.command ?? ""))));
+				add(has ? "pass" : "warn", has ? "dibs SessionStart hook (dibs prime) present in the installed plugin." : "dibs SessionStart hook (dibs prime) not found in the installed plugin; update the plugin.");
 			}
 		}
 		const paths = hosts[agent].skills.flatMap(([project, home]) => [join(cwd, project, "skills/dibs/SKILL.md"), join(homedir(), home, "skills/dibs/SKILL.md")]);
