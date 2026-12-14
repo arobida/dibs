@@ -1,4 +1,9 @@
-import { checkName } from "./todo.ts";
+import { checkName, type Task } from "./todo.ts";
+import { addLink, link, openStore, resolveLink } from "./store.ts";
+import { ghUser } from "./identity.ts";
+import { completeTask, createTask, editTask, listTasks, readyTasks, startTask, waitTasks } from "./tasks.ts";
+import { formatResult } from "./format.ts";
+import type { Ctx } from "./ctx.ts";
 
 // Tool and parameter descriptions shared by the MCP server (zod) and the Pi extension (typebox).
 export const descriptions = {
@@ -44,24 +49,38 @@ export function listNote(out: string, params: Record<string, any>): string {
 	return `No tasks match ${what}. A query is case-insensitive plain text matched against each task's id, name and description; pass an array to match any of several (e.g. ["proj-a1b2c3", "proj-d4e5f6"]). Words like OR are matched literally.`;
 }
 
-// Shared by the MCP server and the Pi extension: tool params -> runFile args for list/create/edit/status.
-export async function toolArgs(action: string, params: Record<string, any>, o: { creator: string; claim: string; user: () => Promise<string | undefined> }): Promise<string[]> {
+export type ToolOpts = { creator: string; claim: string; sync: () => Promise<void>; signal?: AbortSignal };
+
+// The tool flow shared by the MCP server and the Pi extension: clean params, sync, call the typed API, sync after a change.
+export async function runTool(ctx: Ctx, action: string, params: Record<string, any>, o: ToolOpts): Promise<{ text: string; task?: Task }> {
+	if (action === "link") return { text: link(ctx, params.id) };
+	if (action === "link_add") return { text: await addLink(ctx, params.id, params.file, params.heading) };
+	if (action === "resolve") return { text: resolveLink(params.url) };
+	const file = openStore(ctx).file;
+	if (action === "wait") return { text: JSON.stringify(await waitTasks(file, params.ids, { timeoutMs: (params.timeout_seconds ?? 600) * 1000, signal: o.signal })) };
 	const p = { ...params };
 	// Models fill unused fields with "" or null; both mean not given. human "" is real: it clears the assignee.
 	for (const k of Object.keys(p)) if (p[k] === null || (p[k] === "" && k !== "human" && !(k === "description" && action === "edit"))) delete p[k];
 	const { id, name, description, parent, result, force, query } = p;
-	const human = p.human === "me" ? await o.user() ?? (() => { throw new Error("Cannot resolve \"me\": set DIBS_USER or git config github.user"); })() : p.human;
-	const blocked_by = Array.isArray(p.blocked_by) ? p.blocked_by.join(",") : p.blocked_by;
-	if (action === "edit" && name === undefined && description === undefined && blocked_by === undefined && human === undefined) throw new Error("todo_edit needs at least one of name, description, blocked_by, human");
+	const user = () => ghUser(ctx);
+	const human = p.human === "me" ? await user() ?? (() => { throw new Error("Cannot resolve \"me\": set DIBS_USER or git config github.user"); })() : p.human;
+	const blockedBy: string[] | undefined = Array.isArray(p.blocked_by) ? p.blocked_by : p.blocked_by === undefined ? undefined : String(p.blocked_by).split(",").filter(Boolean);
+	if (action === "edit" && name === undefined && description === undefined && blockedBy === undefined && human === undefined) throw new Error("todo_edit needs at least one of name, description, blocked_by, human");
 	if (name !== undefined) checkName(name);
-	let args: string[];
-	// An array query matches tasks that match any of its items; each item is plain text, not search syntax.
-	if (action === "list") args = [...[p.ready ? "ready" : "list", ...queries(query).flatMap((q) => ["--query", q])], ...(human ? ["--human", human] : [])];
-	else if (action === "create") args = ["create", name, ...(description !== undefined ? ["--description", description] : []), ...(parent ? ["--parent", parent] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), "--created-by", o.creator, "--claim", o.claim, "--human", human || (await o.user() ?? ""), ...(p.idempotency_key !== undefined ? ["--idempotency-key", p.idempotency_key] : [])];
-	else if (action === "edit") args = ["edit", id, ...(name !== undefined ? ["--name", name] : []), ...(description !== undefined ? ["--description", description] : []), ...(blocked_by !== undefined ? ["--blocked-by", blocked_by] : []), ...(human !== undefined ? ["--human", human] : [])];
-	else if (p.status === "completed") args = ["complete", id, "--result", result || "Completed", "--claim", o.claim, "--completed-by", o.creator];
+	if (action === "list") {
+		await o.sync();
+		// An array query matches tasks that match any of its items; each item is plain text, not search syntax.
+		const filter = { query: queries(query), human: human || undefined };
+		return { text: listNote(JSON.stringify((p.ready ? readyTasks : listTasks)(file, filter)), p) };
+	}
+	const who = { claim: o.claim, force: !!force };
+	let r;
+	if (action === "create") r = await createTask(file, { name, description, parent, blockedBy, createdBy: o.creator, claim: o.claim, human: human || (await user() ?? ""), idempotencyKey: p.idempotency_key });
+	else if (action === "edit") r = await editTask(file, id, { name, description, human, blockedBy });
+	else if (action !== "status") throw new Error(`Unknown action: ${action}`);
+	else if (p.status === "completed") r = await completeTask(file, id, { ...who, result: result || "Completed", completedBy: o.creator });
 	else if (result !== undefined) throw new Error("result is only for status completed");
-	else args = ["start", id, "--claim", o.claim];
-	if (force && action === "status") args.push("--force");
-	return args;
+	else r = await startTask(file, id, who);
+	await o.sync();
+	return { text: formatResult(r, false), task: r.task };
 }

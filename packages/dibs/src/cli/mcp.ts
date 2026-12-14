@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { descriptions as d, listNote, toolArgs } from "../core/tools.ts";
-import { addLink, link, resolveLink, settings, storeFile, version } from "../core/store.ts";
-import { agentName, ghUser } from "../core/identity.ts";
-import { runFile, waitTasks } from "../core/tasks.ts";
+import { descriptions as d, runTool } from "../core/tools.ts";
+import { openStore, version } from "../core/store.ts";
+import { agentName } from "../core/identity.ts";
+import { listTasks } from "../core/tasks.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import { panel } from "../core/panel.ts";
 import type { Ctx } from "../core/ctx.ts";
@@ -17,20 +17,13 @@ const claim = () => `${session}:${process.pid}`;
 // Sync failures go to stderr only; stdout is the protocol.
 async function sync() {
 	try {
-		const s = settings(ctx);
-		for (const r of await syncAll(ctx, s, storeFile(ctx, s))) if (r.error) console.error(`${r.name}: sync failed: ${(r.error as Error).message ?? r.error}`);
+		const { file, settings: s } = openStore(ctx);
+		for (const r of await syncAll(ctx, s, file)) if (r.error) console.error(`${r.name}: sync failed: ${(r.error as Error).message ?? r.error}`);
 	} catch (e) { console.error(`sync failed: ${e}`); }
 }
 
-async function act(action: string, p: Record<string, any>): Promise<string> {
-	if (action === "link") return link(ctx, p.id);
-	if (action === "link_add") return await addLink(ctx, p.id, p.file, p.heading);
-	if (action === "resolve") return resolveLink(p.url);
-	const args = await toolArgs(action, p, { creator: agentName(), claim: claim(), user: () => ghUser(ctx) });
-	if (action === "list") await sync();
-	const out = await runFile(storeFile(ctx, settings(ctx)), args);
-	if (action !== "list") await sync();
-	return action === "list" ? listNote(out, p) : out;
+async function act(action: string, p: Record<string, any>, signal?: AbortSignal): Promise<string> {
+	return (await runTool(ctx, action, p, { creator: agentName(), claim: claim(), sync, signal })).text;
 }
 
 const Id = z.string().describe(d.id);
@@ -76,7 +69,7 @@ server.registerTool("todo_panel", {
 	},
 }, async ({ view, mine }: any) => {
 	try {
-		const tasks = JSON.parse(await runFile(storeFile(ctx, settings(ctx)), ["list"]));
+		const tasks = listTasks(openStore(ctx).file);
 		return { content: [{ type: "text" as const, text: JSON.stringify(panel(tasks, view ?? "current", new Set(mine ?? []))) }] };
 	} catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 });
@@ -92,8 +85,7 @@ server.registerTool("todo_wait", {
 	// Progress notifications keep the client's idle timeout from cutting a long wait off.
 	const beat = token === undefined ? undefined : setInterval(() => { extra.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message: "waiting" } }).catch(() => {}); }, 60_000);
 	try {
-		const r = await waitTasks(storeFile(ctx, settings(ctx)), ids, { timeoutMs: (timeout_seconds ?? 600) * 1000, signal: extra.signal });
-		return { content: [{ type: "text" as const, text: JSON.stringify(r) }] };
+		return { content: [{ type: "text" as const, text: await act("wait", { ids, timeout_seconds }, extra.signal) }] };
 	} catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 	finally { clearInterval(beat); }
 });

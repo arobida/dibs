@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ask } from "./util.ts";
-import { addLink, initStore, settings, storeFile } from "./store.ts";
-import { runFile } from "./tasks.ts";
+import { addLink, initStore, openStore } from "./store.ts";
+import { createTask } from "./tasks.ts";
 import type { Ctx } from "./ctx.ts";
 
 const guide = join(dirname(fileURLToPath(import.meta.url)), "../../demo/demo-ascii-guide.md");
@@ -20,10 +20,9 @@ export async function demo(opts: { dir?: string; agents: 1 | 3 }): Promise<DemoR
 	mkdirSync(join(dir, ".dibs"), { recursive: true }); // a .dibs folder makes this a trusted dibs project of its own
 	const ctx: Ctx = { cwd: dir, trusted: () => true, sessionId: () => "dibs-demo", exec: async () => ({ stdout: "", stderr: "", code: 0 }) };
 	initStore(ctx);
-	const file = storeFile(ctx, settings(ctx));
+	const file = openStore(ctx).file;
 	const mk = async (name: string, description: string, parent?: string, blocked?: string[]) => {
-		const out = await runFile(file, ["create", name, "--description", description, ...(parent ? ["--parent", parent] : []), ...(blocked ? ["--blocked-by", blocked.join(",")] : []), "--created-by", "dibs demo", "--claim", "cli:dibs-demo"]);
-		return /task (\S+)/.exec(out)![1];
+		return (await createTask(file, { name, description, parent, blockedBy: blocked, createdBy: "dibs demo", claim: "cli:dibs-demo" })).task.id;
 	};
 	const P = await mk("demo page saying I ❤️‍🔥 DIBS", "Parent of the demo tasks; done when demo.html opens");
 	const A = await mk("write art.txt: the ASCII-art words I and DIBS", "Follow ascii-guide.md exactly: copy its glyphs, build the two blocks as it says, and run its checks before saving.", P);

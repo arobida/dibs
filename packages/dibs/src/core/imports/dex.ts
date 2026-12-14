@@ -1,10 +1,9 @@
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
 import type { Ctx } from "../ctx.ts";
 import { clean, toTask, type Task } from "../todo.ts";
-import { withLock } from "../util.ts";
+import { addTasks } from "../tasks.ts";
 
 function sourceConfigured(cwd: string): boolean {
 	for (let dir = resolve(cwd); ; dir = dirname(dir)) {
@@ -60,26 +59,20 @@ function validateGraph(tasks: Task[]): void {
 }
 
 export async function mergeDexTasks(file: string, imported: Task[], base = dirname(dirname(file))): Promise<number> {
-	return withLock(file, () => {
-		const original = existsSync(file) ? readFileSync(file, "utf8") : "";
-		const existing = original.split("\n").filter(Boolean).map((line) => toTask(JSON.parse(line)));
-		const linksFile = join(base, "sync", "dex.jsonl");
-		const links = new Map<string, string>();
-		if (existsSync(linksFile)) for (const line of readFileSync(linksFile, "utf8").split("\n").filter(Boolean)) {
-			const link = JSON.parse(line);
-			if (typeof link.remote !== "string" || typeof link.local !== "string" || links.has(link.remote)) throw new Error("Invalid legacy Dex link");
-			links.set(link.remote, link.local);
-		}
-		const remap = (id: string) => links.get(id) ?? id;
+	const linksFile = join(base, "sync", "dex.jsonl");
+	const links = new Map<string, string>();
+	if (existsSync(linksFile)) for (const line of readFileSync(linksFile, "utf8").split("\n").filter(Boolean)) {
+		const link = JSON.parse(line);
+		if (typeof link.remote !== "string" || typeof link.local !== "string" || links.has(link.remote)) throw new Error("Invalid legacy Dex link");
+		links.set(link.remote, link.local);
+	}
+	const remap = (id: string) => links.get(id) ?? id;
+	const mapped = imported.map((task) => clean({ ...task, id: remap(task.id), parent: task.parent && remap(task.parent), blocked_by: task.blocked_by?.map(remap) }));
+	mkdirSync(dirname(file), { recursive: true });
+	return addTasks(file, (existing) => {
 		const ids = new Set(existing.map((task) => task.id));
-		const mapped = imported.map((task) => clean({ ...task, id: remap(task.id), parent: task.parent && remap(task.parent), blocked_by: task.blocked_by?.map(remap) }));
 		const added = mapped.filter((task) => !ids.has(task.id));
 		validateGraph([...existing, ...added]);
-		if (!added.length) return 0;
-		mkdirSync(dirname(file), { recursive: true });
-		const temp = `${file}.${randomUUID()}.tmp`;
-		writeFileSync(temp, original + (original && !original.endsWith("\n") ? "\n" : "") + added.map((task) => JSON.stringify(clean(task)) + "\n").join(""), { mode: 0o600 });
-		renameSync(temp, file);
-		return added.length;
+		return added;
 	});
 }

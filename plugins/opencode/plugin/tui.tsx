@@ -3,7 +3,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createSignal, For, Show, onCleanup } from "solid-js"
 import { glyph, panel as panelOf, views, type Panel } from "@dibs.ai/dibs/core/panel.ts"
-import { findRoot, settings, storeFile } from "@dibs.ai/dibs/core/store.ts"
+import { findRoot, openStore } from "@dibs.ai/dibs/core/store.ts"
 import { runFile } from "@dibs.ai/dibs/core/tasks.ts"
 import type { Ctx } from "@dibs.ai/dibs/core/ctx.ts"
 
@@ -23,7 +23,7 @@ export default Plugin.define({
 		// Same trust and temp-store rules as the CLI; the panel only lists, so it never needs exec.
 		const ctx: Ctx = { cwd, trusted: () => process.env.DIBS_TRUST === "1" || !!findRoot(cwd), sessionId: () => process.env.DIBS_SESSION ?? cwd, exec: async () => ({ stdout: "", stderr: "not available in the opencode panel", code: 127 }) }
 		const refresh = async (): Promise<void> => {
-			try { setPanel(panelOf(JSON.parse(await runFile(storeFile(ctx, settings(ctx)), ["list"])), view(), mine)) } catch { setPanel(null) }
+			try { setPanel(panelOf(JSON.parse(await runFile(openStore(ctx).file, ["list"])), view(), mine)) } catch { setPanel(null) }
 		}
 
 		// U: server-event payload shape is not documented. Look for any {tool, input} object whose tool

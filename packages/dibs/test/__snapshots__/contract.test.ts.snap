@@ -1,0 +1,294 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`mcp tools/call reply contract 1`] = `
+"$ todo_list {}
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null}]
+
+$ todo_create {"name":"alpha","description":"first","human":"bob","idempotency_key":"k1"}
+Created task ID2 "alpha"; description: "first"
+
+$ todo_create {"name":"alpha","description":"","idempotency_key":"k1"}
+Already created task ID2 "alpha"; description: "first"
+
+$ todo_create {"name":"beta","description":"","parent":"ID2","blocked_by":["ID2"]}
+Created task ID3 "beta"; no description; parent ID2; blocked by ID2
+
+$ todo_create {"name":"bad\\nname","description":""} [isError]
+Task name must be a non-empty single line
+
+$ todo_create {"name":"x","description":"","parent":"nope"} [isError]
+Task not found: nope
+
+$ todo_list {}
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"},{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":null,"parent":"ID2","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"tester","blocked_by":["ID2"]}]
+
+$ todo_list {"ready":true}
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"}]
+
+$ todo_list {"query":["ALPHA","zzz"]}
+[{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"}]
+
+$ todo_list {"query":"nomatch"}
+No tasks match query "nomatch". A query is case-insensitive plain text matched against each task's id, name and description; pass an array to match any of several (e.g. ["ID4", "ID5"]). Words like OR are matched literally.
+
+$ todo_list {"human":"bob"}
+[{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"}]
+
+$ todo_list {"human":"me"}
+[{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":null,"parent":"ID2","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"tester","blocked_by":["ID2"]}]
+
+$ todo_status {"id":"ID3","status":"started"} [isError]
+Task ID3 is blocked by open task(s) ID2; wait for them (todo_wait / dibs wait ID2), then start again
+
+$ todo_status {"id":"ID3","status":"started","force":true}
+Started task ID3 "beta"; claimed by this session (forced)
+
+$ todo_status {"id":"ID2","status":"started"}
+Started task ID2 "alpha"; claimed by this session
+
+$ todo_status {"id":"ID2","status":"started"}
+Already started task ID2 "alpha"; claimed by this session
+
+$ todo_status {"id":"nope","status":"started"} [isError]
+Task not found: nope
+
+$ todo_edit {"id":"ID2","name":"alpha2","description":"d2","human":"carol"}
+Updated task ID2 "alpha2"; changed name, description, human; description: "d2"
+
+$ todo_edit {"id":"ID2","name":"alpha2"}
+No change to task ID2 "alpha2"; values already set; description: "d2"
+
+$ todo_edit {"id":"ID2","blocked_by":["ID3"]} [isError]
+Blocker cycle: ID3 is or depends on ID2
+
+$ todo_edit {"id":"ID2","blocked_by":[]}
+No change to task ID2 "alpha2"; values already set; description: "d2"
+
+$ todo_edit {"id":"ID2"} [isError]
+todo_edit needs at least one of name, description, blocked_by, human
+
+$ todo_status {"id":"ID3","status":"completed","result":"done b"} [isError]
+Task ID3 is blocked by open task(s) ID2; wait for them (todo_wait / dibs wait ID2), then complete again
+
+$ todo_status {"id":"ID3","status":"completed"} [isError]
+Task ID3 is blocked by open task(s) ID2; wait for them (todo_wait / dibs wait ID2), then complete again
+
+$ todo_status {"id":"ID2","status":"completed"}
+Completed task ID2 "alpha2"; result: Completed
+
+$ todo_list {"ready":true}
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null}]
+
+$ todo_list {}
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","result":"Completed","created_session":"mcp-contract:<PID>","created_by":"claude-code","completed_by":"claude-code","human":"carol","idempotency_key":"k1"},{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":"<TS>","parent":"ID2","claimed_by":"mcp-contract:<PID>","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"tester","blocked_by":["ID2"]}]
+
+$ todo_link {"id":"ID2"}
+[alpha2](dibs://<UUID>/ID2)
+
+$ todo_link_resolve {"url":"dibs://nope/nope"} [isError]
+Unknown project: nope
+
+$ todo_wait {"ids":["ID2"],"timeout_seconds":1}
+{"done":[{"id":"ID2","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","result":"Completed","created_session":"mcp-contract:<PID>","created_by":"claude-code","completed_by":"claude-code","human":"carol","idempotency_key":"k1"}],"open":[],"elapsed_seconds":0}
+
+$ todo_wait {"ids":["nope"],"timeout_seconds":1} [isError]
+Task not found: nope
+
+$ todo_panel {"view":"project"}
+{"title":"Project tasks (2 open)","rows":[{"id":"ID1","name":"Hello World","state":"open"},{"id":"ID3","name":"beta","state":"started"}],"more":0,"empty":null}
+
+$ todo_link_add {"id":"ID2","file":"notes.md"}
+Added - [alpha2](dibs://<UUID>/ID2) to notes.md
+
+$ todo_link_add {"id":"ID2","file":"notes.md","heading":"Handoff"} [isError]
+No heading "Handoff" in notes.md
+"
+`;
+
+exports[`runFile reply contract 1`] = `
+"$ list
+[]
+
+$ ready
+[]
+
+$ create alpha --description first --created-by tester --claim sessA:<PID> --human bob --idempotency-key k1 --json
+{"action":"created","id":"ID1","name":"alpha","description":"first","parent":null,"blocked_by":[],"idempotency_key":"k1"}
+
+$ create alpha --idempotency-key k1
+Already created task ID1 "alpha"; description: "first"
+
+$ create alpha --idempotency-key k1 --json
+{"action":"created","id":"ID1","name":"alpha","description":"first","parent":null,"blocked_by":[],"idempotency_key":"k1","noop":true}
+
+$ create beta --parent ID1 --blocked-by ID1 --claim sessA:<PID>
+Created task ID2 "beta"; no description; parent ID1; blocked by ID1
+
+$ create bad
+name
+ERROR Error: Task name must be a non-empty single line
+
+$ create x --parent nope
+ERROR Error: Task not found: nope
+
+$ create x --blocked-by nope
+ERROR Error: Task not found: nope
+
+$ list --json
+[{"id":"ID1","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"sessA:<PID>","created_by":"tester","human":"bob","idempotency_key":"k1"},{"id":"ID2","name":"beta","completed":false,"created":"<DATE>","started_at":null,"parent":"ID1","created_session":"sessA:<PID>","blocked_by":["ID1"]}]
+
+$ list --query ALPHA --query zzz
+[{"id":"ID1","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"sessA:<PID>","created_by":"tester","human":"bob","idempotency_key":"k1"}]
+
+$ list --human bob
+[{"id":"ID1","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"sessA:<PID>","created_by":"tester","human":"bob","idempotency_key":"k1"}]
+
+$ ready
+[{"id":"ID1","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"sessA:<PID>","created_by":"tester","human":"bob","idempotency_key":"k1"}]
+
+$ ready --query beta
+[]
+
+$ start ID2 --claim sessB:<PID>
+ERROR Error: Task ID2 is blocked by open task(s) ID1; wait for them (todo_wait / dibs wait ID1), then start again
+
+$ start ID2 --claim sessA:<PID> --force
+Started task ID2 "beta"; claimed by this session (forced)
+
+$ start ID2 --claim sessA:<PID> --force --json
+{"action":"started","id":"ID2","name":"beta","status":"started","noop":false,"claimed_by":"sessA:<PID>","forced":true}
+
+$ start ID1 --claim sessA:<PID>
+Started task ID1 "alpha"; claimed by this session
+
+$ start ID1 --claim sessA:<PID>
+Already started task ID1 "alpha"; claimed by this session
+
+$ start ID1 --claim sessA:<PID> --json
+{"action":"started","id":"ID1","name":"alpha","status":"started","noop":true,"claimed_by":"sessA:<PID>"}
+
+$ start ID1 --claim sessB:<PID>
+ERROR Error: Task ID1 is claimed by sessA:<PID>
+
+$ start ID1 --claim sessB:<PID> --force
+ERROR Error: Task ID1: --force refused; only its creator (sessA:<PID>) may force it. Retry without force, and if the task is blocked or claimed, report that and stop.
+
+$ start ID1 --claim sessA:<PID> --force --json
+{"action":"started","id":"ID1","name":"alpha","status":"started","noop":true,"claimed_by":"sessA:<PID>"}
+
+$ start ID1
+ERROR Error: Task ID1 is claimed by sessA:<PID>
+
+$ start ID1 --json
+ERROR Error: Task ID1 is claimed by sessA:<PID>
+
+$ start nope
+ERROR Error: Task not found: nope
+
+$ edit ID1 --name alpha2 --description d2 --human carol
+Updated task ID1 "alpha2"; changed name, description, human; description: "d2"
+
+$ edit ID1 --name alpha2 --json
+{"action":"edited","id":"ID1","name":"alpha2","changed":[],"description":"d2","blocked_by":[],"human":"carol","noop":true}
+
+$ edit ID1 --human  --blocked-by ID2
+ERROR BlockerError: Blocker cycle: ID2 is or depends on ID1
+
+$ edit ID1 --blocked-by  --json
+{"action":"edited","id":"ID1","name":"alpha2","changed":[],"description":"d2","blocked_by":[],"human":"carol","noop":true}
+
+$ edit ID1 --name 
+ERROR Error: Task name must be a non-empty single line
+
+$ edit nope --name x
+ERROR Error: Task not found: nope
+
+$ complete ID2 --claim sessA:<PID> --result done b
+ERROR Error: Task ID2 is blocked by open task(s) ID1; wait for them (todo_wait / dibs wait ID1), then complete again
+
+$ complete ID2 --claim sessA:<PID> --json
+ERROR Error: Task ID2 is blocked by open task(s) ID1; wait for them (todo_wait / dibs wait ID1), then complete again
+
+$ complete ID2 --claim sessA:<PID> --force --result again
+Completed task ID2 "beta"; result: again
+
+$ complete ID1 --claim sessB:<PID>
+ERROR Error: Task ID1 is claimed by sessA:<PID>
+
+$ complete ID1 --claim sessA:<PID> --json
+{"action":"completed","id":"ID1","name":"alpha2","result":null}
+
+$ complete ID1 --claim sessA:<PID>
+Already completed task ID1 "alpha2"; result unchanged
+
+$ ready
+[]
+
+$ list
+[{"id":"ID1","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","created_session":"sessA:<PID>","created_by":"tester","human":"carol","idempotency_key":"k1"},{"id":"ID2","name":"beta","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","parent":"ID1","result":"again","created_session":"sessA:<PID>","blocked_by":["ID1"]}]
+
+$ release --claim sessA:<PID>
+release
+
+$ create gamma --claim sessA:<PID>
+Created task ID3 "gamma"; no description
+
+$ start ID3 --claim sessA:<PID>
+Started task ID3 "gamma"; claimed by this session
+
+$ release --claim sessA:<PID>
+release
+
+$ list --query ID3
+[{"id":"ID3","name":"gamma","completed":false,"created":"<DATE>","started_at":"<TS>","created_session":"sessA:<PID>"}]
+
+$ import (A) <DATE> imported one +p @c dibsid:ID4
+x <DATE> <DATE> imported two dibsid:ID5
+
+Imported 2 tasks
+
+$ import plain line dibsid:ID4
+
+Imported 0 tasks
+
+$ import x
+Imported 1 tasks
+
+$ import 
+Imported 0 tasks
+
+$ export
+{"text":"x <DATE> <DATE> alpha2 dibsid:ID1 dibsstart:<TS> dibsdesc:d2 dibsby:tester dibshuman:carol\\nx <DATE> <DATE> beta dibsid:ID2 dibsstart:<TS> dibsparent:ID1 dibsresult:again dibsblocked:ID1\\n<DATE> gamma dibsid:ID3 dibsstart:<TS>\\n(A) <DATE> imported one +p @c dibsid:ID4\\nx <DATE> <DATE> imported two dibsid:ID5\\nx dibsid:line-<HASH>\\n","skipped":[]}
+
+$ list
+[{"id":"ID1","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","created_session":"sessA:<PID>","created_by":"tester","human":"carol","idempotency_key":"k1"},{"id":"ID2","name":"beta","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","parent":"ID1","result":"again","created_session":"sessA:<PID>","blocked_by":["ID1"]},{"id":"ID3","name":"gamma","completed":false,"created":"<DATE>","started_at":"<TS>","created_session":"sessA:<PID>"},{"id":"ID4","name":"imported one +p @c","completed":false,"priority":"A","created":"<DATE>","started_at":null},{"id":"ID5","name":"imported two","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":null},{"id":"line-<HASH>","name":"x","completed":false,"started_at":null}]
+
+$ put {"id":"ID6","name":"put one","completed":false}
+put: ID6
+
+$ put {"id":"ID6","description":"merged","completed":true} {"name":"put one"}
+put: ID6
+
+$ put {"id":"ID6","name":"stomp"} {"name":"other"}
+put: ID6
+
+$ put {"id":"ID7","name":"kid","parent":"proj-zzzzzz"}
+ERROR ParentError: Parent task not found: proj-zzzzzz (parent must be an existing task id; put details in description)
+
+$ bogus x
+ERROR Error: Task not found: x
+
+$ export
+{"text":"x <DATE> <DATE> alpha2 dibsid:ID1 dibsstart:<TS> dibsdesc:d2 dibsby:tester dibshuman:carol\\nx <DATE> <DATE> beta dibsid:ID2 dibsstart:<TS> dibsparent:ID1 dibsresult:again dibsblocked:ID1\\n<DATE> gamma dibsid:ID3 dibsstart:<TS>\\n(A) <DATE> imported one +p @c dibsid:ID4\\nx <DATE> <DATE> imported two dibsid:ID5\\nx dibsid:line-<HASH>\\nx <DATE> put one dibsid:ID6 dibsdesc:merged\\n","skipped":[]}
+
+$ list
+[{"id":"ID1","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","created_session":"sessA:<PID>","created_by":"tester","human":"carol","idempotency_key":"k1"},{"id":"ID2","name":"beta","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","parent":"ID1","result":"again","created_session":"sessA:<PID>","blocked_by":["ID1"]},{"id":"ID3","name":"gamma","completed":false,"created":"<DATE>","started_at":"<TS>","created_session":"sessA:<PID>"},{"id":"ID4","name":"imported one +p @c","completed":false,"priority":"A","created":"<DATE>","started_at":null},{"id":"ID5","name":"imported two","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":null},{"id":"line-<HASH>","name":"x","completed":false,"started_at":null},{"id":"ID6","name":"put one","completed":true,"completed_date":"<DATE>","started_at":null,"description":"merged"}]
+"
+`;
+
+exports[`runFile reply contract: corrupt file 1`] = `
+[
+  "Invalid dibs JSONL record on line 2",
+  "Invalid dibs JSONL record on line 2",
+]
+`;

@@ -5,11 +5,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
-import { addLink, link, migrate, resolveLink, setScope, settings, storeFile } from "@dibs.ai/dibs/core/store.ts";
-import { descriptions as d, listNote, toolArgs } from "@dibs.ai/dibs/core/tools.ts";
-import { runFile, waitTasks } from "@dibs.ai/dibs/core/tasks.ts";
+import { migrate, setScope, openStore } from "@dibs.ai/dibs/core/store.ts";
+import { descriptions as d, runTool } from "@dibs.ai/dibs/core/tools.ts";
+import { exportTodos, importTodos, listTasks, releaseClaims } from "@dibs.ai/dibs/core/tasks.ts";
 import { watchFile } from "@dibs.ai/dibs/core/watch.ts";
-import { ghUser } from "@dibs.ai/dibs/core/identity.ts";
 import { syncAll as syncAllCore } from "@dibs.ai/dibs/core/adapters/sync-all.ts";
 import type { Ctx } from "@dibs.ai/dibs/core/ctx.ts";
 import { glyph, panel, shown as shownCore, views, type View } from "@dibs.ai/dibs/core/panel.ts";
@@ -33,17 +32,10 @@ export default function taskPanel(pi: ExtensionAPI) {
 	let view: View = "current";
 	let tui: TUI | undefined;
 	const claim = (ctx: ExtensionContext) => `${ctx.sessionManager.getSessionId()}:${process.pid}`;
-	async function run(ctx: ExtensionContext, args: string[], signal?: AbortSignal, global = false): Promise<string> {
-		const s = settings(toCtx(pi, ctx), global), file = storeFile(toCtx(pi, ctx), s);
-		if (args[0] === "list" || args[0] === "ready") await syncAll(ctx, global);
-		const out = await runFile(file, args);
-		if (!["list", "ready", "export"].includes(args[0])) await syncAll(ctx, global);
-		return out;
-	}
 	// Adapters with sync on mirror the dibs store; runs are chained so two syncs never interleave.
 	let syncing: Promise<void> = Promise.resolve();
 	function syncAll(ctx: ExtensionContext, global = false): Promise<void> {
-		const s = settings(toCtx(pi, ctx), global), file = storeFile(toCtx(pi, ctx), s);
+		const { file, settings: s } = openStore(toCtx(pi, ctx), { global });
 		syncing = syncing.catch(() => {}).then(async () => {
 			for (const r of await syncAllCore(toCtx(pi, ctx), s, file)) if (r.error && ctx.hasUI) ctx.ui.notify(`Tasks: ${r.name} sync failed: ${r.error}`, "error");
 		});
@@ -67,7 +59,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 
 	async function refresh(ctx: ExtensionContext) {
 		// The panel reads the store as-is: mutations already synced, and remote edits arrive via explicit list or watchers.
-		const data = JSON.parse(await runFile(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), ["list"]));
+		const data = listTasks(openStore(toCtx(pi, ctx)).file);
 		if (!Array.isArray(data)) throw new Error("Invalid task list");
 		tasks = data;
 		if (!ctx.hasUI) return;
@@ -79,21 +71,12 @@ export default function taskPanel(pi: ExtensionAPI) {
 
 	// One shared runner behind six small tools, so each schema marks exactly the fields its action needs.
 	async function act(action: string, p: Record<string, any>, signal: AbortSignal | undefined, ctx: ExtensionContext) {
-		if (action === "link") return link(toCtx(pi, ctx), p.id);
-		if (action === "link_add") return await addLink(toCtx(pi, ctx), p.id, p.file, p.heading);
-		if (action === "resolve") return resolveLink(p.url);
-		if (action === "wait") return JSON.stringify(await waitTasks(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), p.ids, { timeoutMs: (p.timeout_seconds ?? 600) * 1000, signal }));
-		const args = await toolArgs(action, p, { creator: "pi", claim: claim(ctx), user: () => ghUser(toCtx(pi, ctx)) });
-		const output = await run(ctx, args, signal);
-		// Track the full id from the reply: the call may have used a short prefix.
-		if (action !== "list") {
-			const full = output.match(/task (\S+) "/)?.[1];
-			const par = output.match(/; parent ([^\s;]+)/)?.[1];
-			if (full && (action !== "create" || (par && mine.has(par)))) track(full);
-		}
+		const { text, task } = await runTool(toCtx(pi, ctx), action, p, { creator: "pi", claim: claim(ctx), sync: () => syncAll(ctx), signal });
+		// Track the full id from the result: the call may have used a short prefix.
+		if (task && (action !== "create" || (task.parent && mine.has(task.parent)))) track(task.id);
 		// The change is already saved; a failed reload must not make the agent retry it.
 		try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); }
-		return action === "list" ? listNote(output, p) : output;
+		return text;
 	}
 	const Id = Type.String({ description: d.id });
 	const Blockers = Type.Array(Type.String(), { description: d.blockedBy });
@@ -153,8 +136,8 @@ export default function taskPanel(pi: ExtensionAPI) {
 				const io = want.match(/^(export|import)\s+(.+)$/);
 				if (io) {
 					const path = resolve(ctx.cwd, home(io[2].trim()));
-					if (io[1] === "import") { ctx.ui.notify(await run(ctx, ["import", readFileSync(path, "utf8")], undefined, global), "info"); await refresh(ctx); return; }
-					const { text, skipped } = JSON.parse(await run(ctx, ["export"], undefined, global));
+					if (io[1] === "import") { const n = await importTodos(openStore(toCtx(pi, ctx), { global }).file, readFileSync(path, "utf8")); await syncAll(ctx, global); ctx.ui.notify(`Imported ${n} tasks`, "info"); await refresh(ctx); return; }
+					const { text, skipped } = exportTodos(openStore(toCtx(pi, ctx), { global }).file);
 					writeFileSync(path, text, { flag: "wx" });
 					ctx.ui.notify(`Exported tasks to ${path}`, "info");
 					if (skipped.length) ctx.ui.notify(`Not exported, todo.txt would misread these names (they start like a marker: x, (A), or a date). Rename them or give them a created date, then export again:\n${skipped.join("\n")}`, "warning");
@@ -173,9 +156,9 @@ export default function taskPanel(pi: ExtensionAPI) {
 	let unwatch = () => {};
 	async function watchStore(ctx: ExtensionContext) {
 		unwatch(); unwatch = () => {};
-		try { unwatch = watchFile(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), () => { refresh(ctx).catch(() => {}); }); } catch {}
+		try { unwatch = watchFile(openStore(toCtx(pi, ctx)).file, () => { refresh(ctx).catch(() => {}); }); } catch {}
 	}
-	pi.on("session_shutdown", async (_event, ctx) => { unwatch(); try { await runFile(storeFile(toCtx(pi, ctx), settings(toCtx(pi, ctx))), ["release", "--claim", claim(ctx)]); } catch {} });
+	pi.on("session_shutdown", async (_event, ctx) => { unwatch(); try { await releaseClaims(openStore(toCtx(pi, ctx)).file, claim(ctx)); } catch {} });
 	pi.on("session_start", async (_event, ctx) => { void watchStore(ctx); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); } });
 	// Reload the store before each prompt so tasks other agents wrote show up; adapters sync on task tool calls, not here.
 	pi.on("before_agent_start", async (_event, ctx) => { try { await refresh(ctx); } catch {} });

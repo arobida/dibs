@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { type Task, toTask } from "../todo.ts";
 import { randomUUID } from "node:crypto";
 import { readJsonl, withLock } from "../util.ts";
-import { ParentError, runFile } from "../tasks.ts";
+import { ParentError, listTasks, putTask } from "../tasks.ts";
 
 // An external todo app. Tasks use dibs's shape; ids are the app's own.
 export interface Adapter {
@@ -34,16 +34,14 @@ export async function sync(file: string, base: string, adapter: Adapter, human?:
 	const links = readJsonl(linksFile, toLink);
 	// Links are saved even if a later step throws, so created tasks are never duplicated next sync.
 	try {
-	const local: Task[] = JSON.parse(await runFile(file, ["list"])).filter((t: Task) => human === undefined || t.human === human);
+	const local: Task[] = listTasks(file).filter((t: Task) => human === undefined || t.human === human);
 	const remote = await adapter.list();
 	const byLocal = new Map(local.map((t) => [t.id, t])), byRemote = new Map(remote.map((t) => [t.id, t]));
 	const toRemote = new Map(links.map((l) => [l.local, l.remote])), toLocal = new Map(links.map((l) => [l.remote, l.local]));
 	const norm = (t: Task): Task => ({ id: t.id, name: t.name, completed: t.completed, started_at: t.started_at ?? null, description: t.description || undefined, parent: t.parent || undefined, result: t.result || undefined });
 	// A rejected parent is cleared ("" overrides the stored value) so one bad link doesn't abort the sync. Returns the saved record.
 	const put = async (t: Task, expect?: object): Promise<Task> => {
-		const x = expect ? [JSON.stringify(expect)] : [];
-		try { await runFile(file, ["put", JSON.stringify(t), ...x]); } catch (e) { if (!(e instanceof ParentError)) throw e; await runFile(file, ["put", JSON.stringify({ ...t, parent: "" }), ...x]); }
-		return norm(JSON.parse(await runFile(file, ["list"]) as string).find((x: Task) => x.id === t.id));
+		try { return norm(await putTask(file, t, expect)); } catch (e) { if (!(e instanceof ParentError)) throw e; return norm(await putTask(file, { ...t, parent: "" }, expect)); }
 	};
 	// Parents first, so a child's parent is already linked when it is created.
 	const depth = (t: Task, m: Map<string, Task>, n = 0): number => t.parent && m.has(t.parent) && n < 50 ? depth(m.get(t.parent)!, m, n + 1) + 1 : 0;

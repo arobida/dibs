@@ -99,15 +99,17 @@ Examples:
   dibs init -y --dry-run`,
 
 	setup: `usage: dibs setup [pi|claude-code|codex|opencode|cursor]
-  [--list] [--yes] [--dry-run] [--json]
+  [--list] [--remove] [--yes] [--dry-run] [--json]
 
-List agent setup status, or configure one agent. Mutating setup requires --yes;
+List agent setup status, configure one agent, or undo it with --remove.
+  Mutating setup requires --yes;
   --list is the safe default.
 
 Examples:
   dibs setup --list
   dibs setup cursor --dry-run
-  dibs setup cursor --yes`,
+  dibs setup cursor --yes
+  dibs setup cursor --remove --yes`,
 
 	import: `usage: dibs import [<file>] [--stdin] [--json]
 

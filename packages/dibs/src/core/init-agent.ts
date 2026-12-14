@@ -1,11 +1,12 @@
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { ask } from "./util.ts";
 import { parseJsonc } from "./store.ts";
 import type { Ctx } from "./ctx.ts";
-import { agentChecks, agentSetupInstruction, type AgentHost } from "./agent-verification.ts";
+import { agentChecks, agentSetupInstruction } from "./agent-verification.ts";
+import { hosts, type AgentHost } from "./agents.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -63,7 +64,7 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 			if (added.code === 127) throw Object.assign(new Error("command failed"), { code: 127 });
 			await exec("claude", ["plugin", "install", "dibs@dibs"]);
 		} else {
-			const skill = join(ctx.cwd, agent === "codex" ? ".agents" : `.${agent}`, "skills/dibs/SKILL.md");
+			const skill = join(ctx.cwd, hosts[agent].skills[0][0], "skills/dibs/SKILL.md");
 			if (!existsSync(skill)) {
 				const content = readFileSync(join(here, "../../skills/dibs/SKILL.md"));
 				mkdirSync(dirname(skill), { recursive: true });
@@ -80,13 +81,13 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 				if (servers.some(server => server.name === "dibs")) return result("pending", "Project skill preserved/installed. Existing dibs MCP server preserved; review it in Codex before making changes. Restart Codex; runtime tools remain unverified.");
 				await exec("codex", ["mcp", "add", "dibs", "--env", "DIBS_AGENT=codex", "--", ...mcp]);
 			} else {
-				const path = join(ctx.cwd, agent === "cursor" ? ".cursor/mcp.json" : "opencode.json");
+				const path = join(ctx.cwd, hosts[agent].mcpFiles[0][0]);
 				const object = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
 				const config = existsSync(path) ? parseJsonc(readFileSync(path, "utf8"), path) : {};
-				const key = agent === "cursor" ? "mcpServers" : "mcp";
+				const key = hosts[agent].mcpKey;
 				if (!object(config) || (config[key] !== undefined && !object(config[key]))) return result("pending", `Invalid MCP object; ${path} preserved. Repair manually, then rerun init. Runtime tools unverified.`);
 				if (Object.hasOwn(config[key] ?? {}, "dibs")) return result("pending", `Existing dibs MCP entry in ${path} preserved; review conflicts manually. Restart the host; runtime tools unverified.`);
-				config[key] = { ...config[key], dibs: agent === "cursor" ? { command: mcp[0], args: mcp.slice(1), env: { DIBS_AGENT: "cursor" } } : { type: "local", command: mcp, enabled: true, environment: { DIBS_AGENT: "opencode" } } };
+				config[key] = { ...config[key], dibs: hosts[agent].entry(mcp) };
 				mkdirSync(dirname(path), { recursive: true });
 				const temp = `${path}.${randomUUID()}.tmp`;
 				try { writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 }); renameSync(temp, path); }
@@ -103,5 +104,51 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 	} catch (error: any) {
 		const missing = error?.code === 127 ? " Executable not found on PATH." : "";
 		return result("error", `Agent setup failed during ${command}.${missing} Check executable availability, permissions and host security prompts, then retry with --install-agent. Subprocess output withheld. Existing conflicting or malformed configuration was not replaced. Storage initialization was saved; no rollback performed.`);
+	}
+}
+
+// Inverse of initAgent: runs the matching removal command or deletes the skill folder and the dibs MCP entry. Other servers/keys and the config file itself are kept.
+export async function removeAgent(ctx: Ctx, agent: AgentHost, options: { dryRun?: boolean } = {}): Promise<AgentSetupResult> {
+	const changedPaths: string[] = [];
+	const done: string[] = [];
+	const dry = !!options.dryRun;
+	let command = "agent removal";
+	try {
+		const run = async (cmd: string, args: string[], tolerate = false) => {
+			command = `${cmd} ${args.join(" ")}`;
+			done.push(command);
+			if (dry) return;
+			const response = await ctx.exec(cmd, args);
+			if (response.code !== 0 && !tolerate) throw Object.assign(new Error("command failed"), { code: response.code });
+		};
+		if (agent === "pi") await run("pi", ["remove", "npm:@dibs.ai/pi"]);
+		else if (agent === "claude-code") {
+			await run("claude", ["plugin", "uninstall", "dibs@dibs"]);
+			await run("claude", ["plugin", "marketplace", "remove", "dibs"], true);
+		} else {
+			const skill = join(ctx.cwd, hosts[agent].skills[0][0], "skills/dibs");
+			if (existsSync(skill)) { if (!dry) rmSync(skill, { recursive: true, force: true }); changedPaths.push(skill); }
+			if (agent === "codex") await run("codex", ["mcp", "remove", "dibs"]);
+			else {
+				const path = join(ctx.cwd, hosts[agent].mcpFiles[0][0]);
+				if (existsSync(path)) {
+					const config = parseJsonc(readFileSync(path, "utf8"), path);
+					const key = hosts[agent].mcpKey;
+					if (config && typeof config === "object" && config[key] && typeof config[key] === "object" && Object.hasOwn(config[key], "dibs")) {
+						if (!dry) {
+							delete config[key].dibs;
+							const temp = `${path}.${randomUUID()}.tmp`;
+							try { writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 }); renameSync(temp, path); }
+							finally { if (existsSync(temp)) unlinkSync(temp); }
+						}
+						changedPaths.push(path);
+					}
+				}
+			}
+		}
+		const what = [...done, ...changedPaths].join(", ") || "nothing to remove";
+		return { status: dry ? "pending" : "configured", message: `${dry ? "Would remove" : "Removed"} dibs from ${agent}: ${what}.`, changedPaths };
+	} catch (error: any) {
+		return { status: "error", message: `Agent removal failed during ${command}.${error?.code === 127 ? " Executable not found on PATH." : ""}`, changedPaths };
 	}
 }

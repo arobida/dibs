@@ -4,8 +4,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { DoctorCheck } from "./doctor.ts";
 import { parseJsonc } from "./store.ts";
 
-export const agentHosts = ["pi", "claude-code", "codex", "opencode", "cursor"] as const;
-export type AgentHost = (typeof agentHosts)[number];
+import { agentHosts, hosts, type AgentHost } from "./agents.ts";
+export { agentHosts, type AgentHost };
 const known = (value: string | undefined): value is AgentHost => (agentHosts as readonly string[]).includes(value ?? "");
 export function detectAgent(override?: string): AgentHost | undefined {
 	if (override !== undefined) {
@@ -81,8 +81,7 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 				add("warn", `Claude dibs plugin configured in ${path}; installation and runtime loading not verified.`);
 			}
 		}
-		const folders = agent === "codex" ? [".agents"] : agent === "opencode" ? [".opencode", ".claude", ".agents"] : [agent === "claude-code" ? ".claude" : ".cursor"];
-		const paths = folders.flatMap((folder) => [join(cwd, folder, "skills/dibs/SKILL.md"), join(homedir(), agent === "opencode" && folder === ".opencode" ? ".config/opencode" : folder, "skills/dibs/SKILL.md")]);
+		const paths = hosts[agent].skills.flatMap(([project, home]) => [join(cwd, project, "skills/dibs/SKILL.md"), join(homedir(), home, "skills/dibs/SKILL.md")]);
 		for (const path of paths) {
 			try {
 				readFileSync(path, "utf8"); evidence = true;
@@ -99,12 +98,12 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 				}
 			} catch (error: any) { if (error.code !== "ENOENT") add("warn", `Agent configuration unreadable or invalid: ${codexConfig}`); }
 		}
-		const configs = agent === "claude-code" ? [join(cwd, ".mcp.json"), join(homedir(), ".claude.json")] : agent === "cursor" ? [join(cwd, ".cursor/mcp.json"), join(homedir(), ".cursor/mcp.json")] : agent === "opencode" ? [join(cwd, "opencode.json"), join(homedir(), ".config/opencode/opencode.json")] : [];
+		const { mcpFiles, mcpKey, command: declared } = hosts[agent];
+		const configs = mcpFiles.flatMap(([project, home]) => [join(cwd, project), join(homedir(), home)]);
 		for (const path of configs) {
 			const config = readJson(path);
-			const server = agent === "opencode" ? config?.mcp?.dibs : config?.mcpServers?.dibs;
-			const command = agent === "opencode" ? server?.command : [server?.command, ...(Array.isArray(server?.args) ? server.args : [])];
-			if (isDibsMcpCommand(command)) {
+			const server = config?.[mcpKey]?.dibs;
+			if (isDibsMcpCommand(declared(server))) {
 				evidence = true;
 				add(server?.enabled === false || server?.disabled === true ? "warn" : "pass", `dibs MCP declaration present: ${path}; enabled state, installed package and live tools not verified.`);
 			}

@@ -13,6 +13,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { checkName, clean, parseTodo, todoLine, toTask, type Task } from "./todo.ts";
 import { isAlive, withLock } from "./util.ts";
 import { waitFor } from "./watch.ts";
+import { formatResult } from "./format.ts";
 
 /** Thrown when a task's parent is missing, is the task itself, or is one of its descendants. */
 export class ParentError extends Error {}
@@ -43,7 +44,7 @@ function checkBlockers(items: Task[], id: string, blockers: string[] = []) {
 const live = (task: Task) => !!task.claimed_by && (task.claimed_by.startsWith("cli:") || isAlive(Number(task.claimed_by.split(":").pop())));
 // Pi claims end in :pid; drop it so a restarted session is still the same creator.
 const session = (c: string) => (c.startsWith("cli:") ? c : c.replace(/:\d+$/, ""));
-const ids = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
+export const splitIds = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
 // Short project-prefixed ids (like Dex/Beads) so agents copy a few characters, not a UUID.
 const prefix = (file: string) => (basename(file).replace(/\.todos\.jsonl$/, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4) || "task");
 export const newId = (file: string, items: Task[]): string => { for (;;) { const id = `${prefix(file)}-${randomBytes(4).toString("hex").slice(0, 6)}`; if (!items.some((t) => t.id === id)) return id; } };
@@ -55,45 +56,71 @@ export function findId(items: Task[], ref: string, file: string): string {
 	throw new Error(hits.length ? `Ambiguous task id ${ref}: matches ${hits.map((t) => `${t.id} "${t.name}"`).join(", ")}` : `Task not found: ${ref}`);
 }
 
-/** Runs an action (list, ready, export, import, put, create, start, complete, edit, release) against a dibs JSONL todos file and returns its output. */
-export function runFile(file: string, args: string[]): string | Promise<string> {
-	const [action, value] = args;
-	if (action === "list" || action === "ready" || action === "export") return mutate();
-	// No mkdir here: recreating a folder that scope/migrate just moved would strand writes in an abandoned store.
-	return withLock(file, mutate).catch((error: any) => {
-		if (error.code === "ENOENT" && !existsSync(dirname(file))) throw new Error(`${dirname(file)} no longer exists: the store was moved (scope or migrate); retry`);
-		throw error;
-	});
-	function mutate(): string {
-	let items: Task[] = [];
+/** Reads every task in the file; a missing file is an empty store. */
+export function readTasks(file: string): Task[] {
 	try {
-		const data = readFileSync(file, "utf8");
-		items = data.split("\n").flatMap((line, index) => {
+		return readFileSync(file, "utf8").split("\n").flatMap((line, index) => {
 			if (!line.trim()) return []; // blank lines (hand edits) are harmless
 			let record: any;
 			try { record = JSON.parse(line); } catch { throw new Error(`Invalid dibs JSONL record on line ${index + 1}`); }
 			try { return [toTask(record)]; } catch (error: any) { throw new Error(`Invalid dibs JSONL record on line ${index + 1}: ${error.message}`); }
 		});
-	} catch (error: any) { if (error.code !== "ENOENT") throw error; }
-	if (action === "export") {
-		// Tasks todo.txt can't hold unchanged are left out and named, so the rest still export.
-		const skipped: string[] = [];
-		const text = items.flatMap((task) => { try { return [todoLine(task) + "\n"]; } catch { skipped.push(`#${task.id} ${task.name}`); return []; } }).join("");
-		return JSON.stringify({ text, skipped });
-	}
-	// Repeated --query flags: a task matches if any of them does.
-	const qs = args.flatMap((a, i) => a === "--query" && args[i + 1] !== undefined ? [args[i + 1].toLowerCase()] : []);
-	const h = args.includes("--human") ? args[args.indexOf("--human") + 1] : undefined;
-	const match = (t: Task) => (!qs.length || qs.some((q) => `${t.id}\n${t.name}\n${t.description ?? ""}`.toLowerCase().includes(q))) && (h === undefined || t.human === h);
-	if (action === "list") return JSON.stringify(items.filter(match));
-	if (action === "ready") return JSON.stringify(items.filter((t) => match(t) && !t.completed && !live(t) && (t.blocked_by ?? []).every((b) => items.find((i) => i.id === b)?.completed ?? true)));
-	const save = () => { const temp = `${file}.${randomUUID()}.tmp`; writeFileSync(temp, items.map((task) => JSON.stringify(clean(task)) + "\n").join(""), { mode: 0o600 }); renameSync(temp, file); };
-	const today = () => new Date().toISOString().slice(0, 10);
-	if (action === "import") {
-		// Each todo.txt line becomes one record; lines whose dibsid already exists are skipped.
+	} catch (error: any) { if (error.code !== "ENOENT") throw error; return []; }
+}
+/** Replaces the file's tasks atomically. Callers that read first must hold the file lock. */
+export function saveTasks(file: string, items: Task[]): void {
+	const temp = `${file}.${randomUUID()}.tmp`;
+	writeFileSync(temp, items.map((task) => JSON.stringify(clean(task)) + "\n").join(""), { mode: 0o600 });
+	renameSync(temp, file);
+}
+
+/** Narrows list and ready: a task matches if any query is in its id, name or description, and its human matches. */
+export type TaskFilter = { query?: string[]; human?: string };
+const matcher = ({ query = [], human }: TaskFilter) => {
+	const qs = query.map((q) => q.toLowerCase());
+	return (t: Task) => (!qs.length || qs.some((q) => `${t.id}\n${t.name}\n${t.description ?? ""}`.toLowerCase().includes(q))) && (human === undefined || t.human === human);
+};
+/** Tasks matching the filter. */
+export const listTasks = (file: string, filter: TaskFilter = {}): Task[] => readTasks(file).filter(matcher(filter));
+/** Open, unclaimed tasks whose blockers are all done. */
+export function readyTasks(file: string, filter: TaskFilter = {}): Task[] {
+	const items = readTasks(file), match = matcher(filter);
+	return items.filter((t) => match(t) && !t.completed && !live(t) && (t.blocked_by ?? []).every((b) => items.find((i) => i.id === b)?.completed ?? true));
+}
+/** todo.txt text for every task it can hold, plus the tasks it could not. */
+export function exportTodos(file: string): { text: string; skipped: string[] } {
+	// Tasks todo.txt can't hold unchanged are left out and named, so the rest still export.
+	const skipped: string[] = [];
+	const text = readTasks(file).flatMap((task) => { try { return [todoLine(task) + "\n"]; } catch { skipped.push(`#${task.id} ${task.name}`); return []; } }).join("");
+	return { text, skipped };
+}
+
+// No mkdir here: recreating a folder that scope/migrate just moved would strand writes in an abandoned store.
+const locked = <T>(file: string, fn: () => T): Promise<T> => withLock(file, fn).catch((error: any) => {
+	if (error.code === "ENOENT" && !existsSync(dirname(file))) throw new Error(`${dirname(file)} no longer exists: the store was moved (scope or migrate); retry`);
+	throw error;
+});
+/** Append the tasks `pick(existing)` returns, reading and writing under one lock. */
+export function addTasks(file: string, pick: (existing: Task[]) => Task[]): Promise<number> {
+	return locked(file, () => {
+		const items = readTasks(file), added = pick(items);
+		if (added.length) saveTasks(file, [...items, ...added]);
+		return added.length;
+	});
+}
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** What a task action did; format.ts turns it into the reply text. */
+export type TaskResult = { action: "created" | "started" | "completed" | "edited"; task: Task; noop: boolean; forced?: boolean; changed?: string[]; claimed?: boolean };
+type Who = { claim?: string; force?: boolean };
+
+/** Adds imported todo.txt lines whose dibsid is new; returns how many were added. A bad line imports nothing. */
+export function importTodos(file: string, text: string): Promise<number> {
+	return locked(file, () => {
+		const items = readTasks(file);
 		const ids = new Set(items.map((item) => item.id));
 		let added = 0, n = 0;
-		for (const line of value.split(/\r?\n/)) {
+		for (const line of text.split(/\r?\n/)) {
 			n++;
 			if (!line.trim()) continue;
 			let task: Task;
@@ -104,123 +131,170 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 		}
 		// Only new tasks: an old dangling parent must not block every future import.
 		for (const task of items.slice(items.length - added)) { checkParent(items, task.id, task.parent); checkBlockers(items, task.id, task.blocked_by); }
-		if (added) save();
-		return `Imported ${added} tasks`;
-	}
-	if (action === "put") {
-		// Sync writes a whole task (JSON in value): replace by id, or append.
-		const task: Task = JSON.parse(value);
+		if (added) saveTasks(file, items);
+		return added;
+	});
+}
+
+/** Writes a whole task (sync): replaces by id or appends, and returns the stored record. `expect` holds the fields sync saw locally; any that changed since are not overwritten. */
+export function putTask(file: string, input: Task, expect?: object): Promise<Task> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		const task: Task = { ...input }; // the caller's object stays intact for a retry
 		const at = items.findIndex((item) => item.id === task.id);
 		const old = items[at];
 		// Fields sync saw as unchanged-locally: skip any that changed since, so a slow pull can't clobber a newer local edit.
-		if (args[2] && old) for (const [k, v] of Object.entries(JSON.parse(args[2]))) if (JSON.stringify((old as any)[k] ?? null) !== JSON.stringify(v)) delete (task as any)[k];
+		if (expect && old) for (const [k, v] of Object.entries(expect)) if (JSON.stringify((old as any)[k] ?? null) !== JSON.stringify(v)) delete (task as any)[k];
 		// Partial merge: a stale snapshot only overwrites the fields it carries ("" clears one); todo.txt-only fields stay.
 		const merged: any = { ...old, ...task };
 		merged.started_at ||= null;
 		merged.completed_date = merged.completed ? merged.completed_date || today() : undefined;
 		checkParent(items, merged.id, merged.parent);
-		items[at < 0 ? items.length : at] = toTask(clean(merged));
-		save();
-		return `put: ${task.id}`;
-	}
-	// Walk option/value pairs by position so values that look like flags stay values.
-	const options: Record<string, string> = {};
-	for (let i = action === "release" ? 1 : 2; i < args.length; i++) {
-		if (args[i] === "--force" || args[i] === "--json") { options[args[i]] = "1"; continue; }
-		options[args[i]] = args[++i];
-	}
-	const option = (key: string): string | undefined => options[key];
-	const asJson = !!option("--json");
-	const reply = (prose: string, data: Record<string, unknown>) => asJson ? JSON.stringify(data) : prose;
-	if (action === "release") {
-		// Clears every claim equal to --claim (session end).
-		for (const item of items) if (item.claimed_by === option("--claim")) delete item.claimed_by;
-		save();
-		return "release";
-	}
-	let task: Task;
-	let index = items.length;
-	let forced = false;
-	let noop = false;
-	if (action === "create") {
-		const key = option("--idempotency-key");
-		if (key) {
-			const existing = items.find((item) => item.idempotency_key === key);
-			if (existing) {
-				task = existing;
-				const what = `task ${task.id} "${task.name}"`;
-				const desc = task.description ? `; description: "${task.description}"` : "; no description";
-				const blockers = task.blocked_by?.length ? `; blocked by ${task.blocked_by.join(", ")}` : "";
-				return reply(`Already created ${what}${desc}${task.parent ? `; parent ${task.parent}` : ""}${blockers}`, { action: "created", id: task.id, name: task.name, description: task.description ?? null, parent: task.parent ?? null, blocked_by: task.blocked_by ?? [], idempotency_key: key, noop: true });
-			}
-		}
-		const parent = option("--parent") && findId(items, option("--parent")!, file);
-		checkParent(items, "", parent);
-		task = { id: newId(file, items), name: value, completed: false, created: today(), started_at: null, description: option("--description"), parent, created_session: option("--claim"), created_by: option("--created-by"), human: option("--human"), idempotency_key: key, blocked_by: ids(option("--blocked-by"))?.map((b) => findId(items, b, file)) };
-		checkBlockers(items, task.id, task.blocked_by);
-	} else {
-		const ref = findId(items, value, file);
-		index = items.findIndex((item) => item?.id === ref);
-		const found = items[index];
-		if (!found) throw new Error(`Task not found: ${value}`);
-		task = found;
-		var before = JSON.stringify([found.name, found.description ?? "", found.blocked_by ?? [], found.human ?? ""]);
-		const claim = option("--claim"), owner = found.claimed_by;
-		// shortcut: a reused pid keeps a claim looking live until --force or release; upgrade by storing a process start time.
-		// Forcing is the delegator's call: only the creating session may (tasks with no recorded creator: anyone).
-		const force = !!option("--force") && (!found.created_session || session(found.created_session) === session(claim ?? ""));
-		// Refuse a force the caller may not use even when nothing needs forcing, so the agent learns not to reach for it.
-		if (option("--force") && !force) throw new Error(`Task ${value}: --force refused; only its creator (${found.created_session}) may force it. Retry without force, and if the task is blocked or claimed, report that and stop.`);
-		const claimed = (action === "start" || action === "complete") && !!owner && owner !== claim && live(found);
-		if (claimed && !force) throw new Error(`Task ${value} is claimed by ${owner}`);
-		const open = action === "start" || (action === "complete" && !found.completed) ? (found.blocked_by ?? []).filter((b) => items.find((i) => i.id === b)?.completed === false) : [];
-		if (open.length && !force) throw new Error(`Task ${value} is blocked by open task(s) ${open.join(", ")}; wait for them (todo_wait / dibs wait ${open.join(" ")}), then ${action} again`);
-		forced = force && (claimed || open.length > 0);
-		if (action === "start") {
-			if (found.started_at && !forced) {
-				noop = true;
-				if (claim && found.claimed_by !== claim) task.claimed_by = claim;
-				else {
-					const what = `task ${task.id} "${task.name}"`;
-					return reply(`Already started ${what}${claim ? "; claimed by this session" : ""}`, { action: "started", id: task.id, name: task.name, status: "started", noop: true, claimed_by: task.claimed_by ?? null });
-				}
-			} else {
-				task.started_at = new Date().toISOString();
-				if (claim) task.claimed_by = claim;
-			}
-		}
-		else if (action === "complete") {
-			if (found.completed && !force) {
-				const what = `task ${task.id} "${task.name}"`;
-				return reply(`Already completed ${what}; result unchanged`, { action: "completed", id: task.id, name: task.name, result: task.result ?? null, noop: true });
-			}
-			task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = option("--result"); task.completed_by = option("--completed-by");
-			if (found.completed && force) noop = false; // intentional result update
-		}
-		else if (action === "edit") { if (option("--name") !== undefined) task.name = option("--name")!; if (option("--description") !== undefined) task.description = option("--description"); if (option("--human") !== undefined) task.human = option("--human"); if (option("--blocked-by") !== undefined) { task.blocked_by = ids(option("--blocked-by"))?.map((b) => findId(items, b, file)); checkBlockers(items, task.id, task.blocked_by); } }
-		else throw new Error(`Unknown action: ${action}`);
-	}
-	if (action === "create" || (action === "edit" && option("--name") !== undefined)) checkName(task.name);
-	items[index] = clean(task);
-	save();
-	// Echo the fields a model may have meant to set, so an omission shows up in the reply.
-	const what = `task ${task.id} "${task.name}"`, blockers = task.blocked_by?.length ? `; blocked by ${task.blocked_by.join(", ")}` : "";
-	const desc = task.description ? `; description: "${task.description}"` : "; no description";
-	if (action === "create") return reply(`Created ${what}${desc}${task.parent ? `; parent ${task.parent}` : ""}${blockers}`, { action: "created", id: task.id, name: task.name, description: task.description ?? null, parent: task.parent ?? null, blocked_by: task.blocked_by ?? [], ...(task.idempotency_key ? { idempotency_key: task.idempotency_key } : {}) });
-	if (action === "start") return reply(`${noop ? "Already started" : "Started"} ${what}${option("--claim") ? "; claimed by this session" : ""}${forced ? " (forced)" : ""}`, { action: "started", id: task.id, name: task.name, status: "started", noop, claimed_by: task.claimed_by ?? null, ...(forced ? { forced: true } : {}) });
-	if (action === "complete") return reply(`Completed ${what}; ${task.result ? `result: ${task.result}` : "no result"}`, { action: "completed", id: task.id, name: task.name, result: task.result ?? null });
-	const after = [task.name, task.description ?? "", task.blocked_by ?? [], task.human ?? ""], was = JSON.parse(before!);
-	const changed = ["name", "description", "blocked_by", "human"].filter((_, i) => JSON.stringify(after[i]) !== JSON.stringify(was[i]));
-	return reply(`${changed.length ? `Updated ${what}; changed ${changed.join(", ")}` : `No change to ${what}; values already set`}${desc}${blockers}`, { action: "edited", id: task.id, name: task.name, changed, description: task.description ?? null, blocked_by: task.blocked_by ?? [], human: task.human ?? null, noop: !changed.length });
-	}
+		const stored = toTask(clean(merged));
+		items[at < 0 ? items.length : at] = stored;
+		saveTasks(file, items);
+		return stored;
+	});
 }
+
+/** Clears every claim equal to `claim` (session end). */
+export function releaseClaims(file: string, claim?: string): Promise<void> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		for (const item of items) if (item.claimed_by === claim) delete item.claimed_by;
+		saveTasks(file, items);
+	});
+}
+
+export type CreateInput = { name: string; description?: string; parent?: string; blockedBy?: string[]; createdBy?: string; human?: string; idempotencyKey?: string; claim?: string };
+/** Creates a task; with an idempotencyKey already in the store it returns that task with noop true. */
+export function createTask(file: string, input: CreateInput): Promise<TaskResult> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		const existing = input.idempotencyKey ? items.find((item) => item.idempotency_key === input.idempotencyKey) : undefined;
+		if (existing) return { action: "created", task: existing, noop: true } as TaskResult;
+		const parent = input.parent && findId(items, input.parent, file);
+		checkParent(items, "", parent);
+		const task: Task = { id: newId(file, items), name: input.name, completed: false, created: today(), started_at: null, description: input.description, parent, created_session: input.claim, created_by: input.createdBy, human: input.human, idempotency_key: input.idempotencyKey, blocked_by: input.blockedBy?.map((b) => findId(items, b, file)) };
+		checkBlockers(items, task.id, task.blocked_by);
+		checkName(task.name);
+		items.push(clean(task));
+		saveTasks(file, items);
+		return { action: "created", task, noop: false } as TaskResult;
+	});
+}
+
+// Resolves ref and applies the checks every task action shares: force permission, live claims, open blockers.
+function target(items: Task[], file: string, ref: string, action: string, { claim, force: wantForce }: Who) {
+	const id = findId(items, ref, file);
+	const index = items.findIndex((item) => item?.id === id);
+	const found = items[index];
+	if (!found) throw new Error(`Task not found: ${ref}`);
+	const owner = found.claimed_by;
+	// shortcut: a reused pid keeps a claim looking live until --force or release; upgrade by storing a process start time.
+	// Forcing is the delegator's call: only the creating session may (tasks with no recorded creator: anyone).
+	const force = !!wantForce && (!found.created_session || session(found.created_session) === session(claim ?? ""));
+	// Refuse a force the caller may not use even when nothing needs forcing, so the agent learns not to reach for it.
+	if (wantForce && !force) throw new Error(`Task ${ref}: --force refused; only its creator (${found.created_session}) may force it. Retry without force, and if the task is blocked or claimed, report that and stop.`);
+	const claimed = (action === "start" || action === "complete") && !!owner && owner !== claim && live(found);
+	if (claimed && !force) throw new Error(`Task ${ref} is claimed by ${owner}`);
+	const open = action === "start" || (action === "complete" && !found.completed) ? (found.blocked_by ?? []).filter((b) => items.find((i) => i.id === b)?.completed === false) : [];
+	if (open.length && !force) throw new Error(`Task ${ref} is blocked by open task(s) ${open.join(", ")}; wait for them (todo_wait / dibs wait ${open.join(" ")}), then ${action} again`);
+	return { index, task: found, force, forced: force && (claimed || open.length > 0) };
+}
+
+/** Starts a task and claims it for `claim`. Already started without force: noop (a new claim is still recorded). */
+export function startTask(file: string, ref: string, who: Who = {}): Promise<TaskResult> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		const { index, task, forced } = target(items, file, ref, "start", who);
+		const claimed = !!who.claim;
+		let noop = false;
+		if (task.started_at && !forced) {
+			noop = true;
+			if (!who.claim || task.claimed_by === who.claim) return { action: "started", task, noop, claimed } as TaskResult;
+			task.claimed_by = who.claim;
+		} else {
+			task.started_at = new Date().toISOString();
+			if (who.claim) task.claimed_by = who.claim;
+		}
+		items[index] = clean(task);
+		saveTasks(file, items);
+		return { action: "started", task, noop, forced, claimed } as TaskResult;
+	});
+}
+
+/** Completes a task and drops its claim. Already completed without force: noop. */
+export function completeTask(file: string, ref: string, opts: Who & { result?: string; completedBy?: string } = {}): Promise<TaskResult> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		const { index, task, force } = target(items, file, ref, "complete", opts);
+		if (task.completed && !force) return { action: "completed", task, noop: true } as TaskResult;
+		task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = opts.result; task.completed_by = opts.completedBy;
+		items[index] = clean(task);
+		saveTasks(file, items);
+		return { action: "completed", task, noop: false } as TaskResult;
+	});
+}
+
+/** Edits the fields given; `changed` lists those whose value differs afterwards. */
+export function editTask(file: string, ref: string, opts: Who & { name?: string; description?: string; human?: string; blockedBy?: string[] } = {}): Promise<TaskResult> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		const { index, task } = target(items, file, ref, "edit", opts);
+		const snap = () => [task.name, task.description ?? "", task.blocked_by ?? [], task.human ?? ""].map((v) => JSON.stringify(v));
+		const before = snap();
+		if (opts.name !== undefined) task.name = opts.name;
+		if (opts.description !== undefined) task.description = opts.description;
+		if (opts.human !== undefined) task.human = opts.human;
+		if (opts.blockedBy !== undefined) { task.blocked_by = opts.blockedBy.map((b) => findId(items, b, file)); checkBlockers(items, task.id, task.blocked_by); }
+		if (opts.name !== undefined) checkName(task.name);
+		items[index] = clean(task);
+		saveTasks(file, items);
+		const after = snap();
+		const changed = ["name", "description", "blocked_by", "human"].filter((_, i) => after[i] !== before[i]);
+		return { action: "edited", task, noop: !changed.length, changed } as TaskResult;
+	});
+}
+
+/** Runs an action (list, ready, export, import, put, create, start, complete, edit, release) against a dibs JSONL todos file and returns its output. */
+export function runFile(file: string, args: string[]): string | Promise<string> {
+	const [action, value] = args;
+	if (action === "list" || action === "ready") {
+		// Repeated --query flags: a task matches if any of them does.
+		const query = args.flatMap((a, i) => a === "--query" && args[i + 1] !== undefined ? [args[i + 1]] : []);
+		const filter = { query, human: args.includes("--human") ? args[args.indexOf("--human") + 1] : undefined };
+		return JSON.stringify((action === "list" ? listTasks : readyTasks)(file, filter));
+	}
+	if (action === "export") return JSON.stringify(exportTodos(file));
+	return (async () => {
+		if (action === "import") return `Imported ${await importTodos(file, value)} tasks`;
+		if (action === "put") return `put: ${(await putTask(file, JSON.parse(value), args[2] ? JSON.parse(args[2]) : undefined)).id}`;
+		// Walk option/value pairs by position so values that look like flags stay values.
+		const o: Record<string, string> = {};
+		for (let i = action === "release" ? 1 : 2; i < args.length; i++) {
+			if (args[i] === "--force" || args[i] === "--json") { o[args[i]] = "1"; continue; }
+			o[args[i]] = args[++i];
+		}
+		const who = { claim: o["--claim"], force: !!o["--force"] };
+		if (action === "release") { await releaseClaims(file, o["--claim"]); return "release"; }
+		const result = action === "create" ? await createTask(file, { name: value, description: o["--description"], parent: o["--parent"], blockedBy: splitIds(o["--blocked-by"]), createdBy: o["--created-by"], human: o["--human"], idempotencyKey: o["--idempotency-key"], claim: o["--claim"] })
+			: action === "start" ? await startTask(file, value, who)
+			: action === "complete" ? await completeTask(file, value, { ...who, result: o["--result"], completedBy: o["--completed-by"] })
+			: action === "edit" ? await editTask(file, value, { ...who, name: o["--name"], description: o["--description"], human: o["--human"], blockedBy: o["--blocked-by"] === undefined ? undefined : splitIds(o["--blocked-by"]) ?? [] })
+			: undefined;
+		if (!result) { findId(readTasks(file), value, file); throw new Error(`Unknown action: ${action}`) }
+		return formatResult(result, !!o["--json"]);
+	})();
+}
+
 
 /** Blocks until every task (id or unique prefix) is completed, or timeoutMs/signal ends the wait. Returns the completed tasks, the full ids still open, and elapsed_seconds. */
 export async function waitTasks(file: string, ids: string[], opts: { timeoutMs: number; signal?: AbortSignal }): Promise<{ done: Task[]; open: string[]; elapsed_seconds: number }> {
 	if (!ids.length) throw new Error("wait needs at least one task id");
 	const started = Date.now();
 	const withElapsed = <T extends { done: Task[]; open: string[] }>(r: T) => ({ ...r, elapsed_seconds: Math.round((Date.now() - started) / 1000) });
-	const read = async (): Promise<Task[]> => JSON.parse(await runFile(file, ["list"]));
+	const read = async (): Promise<Task[]> => listTasks(file);
 	const all = await read(), full = ids.map((r) => findId(all, r, file));
 	const split = (items: Task[]) => ({ done: full.flatMap((id) => items.filter((t) => t.id === id && t.completed)), open: full.filter((id) => !items.some((t) => t.id === id && t.completed)) });
 	const r = (await waitFor(file, async () => { const next = split(await read()); return next.open.length ? undefined : next; }, opts)) ?? split(await read());

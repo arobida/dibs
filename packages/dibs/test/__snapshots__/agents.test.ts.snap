@@ -1,0 +1,279 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`claude-code setup files and checks 1`] = `
+{
+  "after": [
+    {
+      "message": "No dibs agent configuration evidence found for claude-code. Ask for user consent before installing or changing agent configuration. Run dibs init --agent claude-code --install-agent (or dibs setup claude-code) after consent, then restart claude-code. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "before": [
+    {
+      "message": "No dibs agent configuration evidence found for claude-code. Ask for user consent before installing or changing agent configuration. Run dibs init --agent claude-code --install-agent (or dibs setup claude-code) after consent, then restart claude-code. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "calls": [
+    [
+      "claude",
+      [
+        "plugin",
+        "marketplace",
+        "add",
+        "arobida/dibs",
+      ],
+    ],
+    [
+      "claude",
+      [
+        "plugin",
+        "install",
+        "dibs@dibs",
+      ],
+    ],
+  ],
+  "changed": [],
+  "files": {},
+  "message": "Setup commands/files completed; not proof of installed or runtime tools. Restart claude-code.",
+  "status": "configured",
+}
+`;
+
+exports[`codex setup files and checks 1`] = `
+{
+  "after": [
+    {
+      "message": "dibs skill file present: <ROOT>/project/.agents/skills/dibs/SKILL.md; contents and runtime loading not verified.",
+      "name": "agent-config",
+      "status": "pass",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "before": [
+    {
+      "message": "No dibs agent configuration evidence found for codex. Ask for user consent before installing or changing agent configuration. Run dibs init --agent codex --install-agent (or dibs setup codex) after consent, then restart codex. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "calls": [
+    [
+      "codex",
+      [
+        "mcp",
+        "list",
+        "--json",
+      ],
+    ],
+    [
+      "codex",
+      [
+        "mcp",
+        "add",
+        "dibs",
+        "--env",
+        "DIBS_AGENT=codex",
+        "--",
+        "npx",
+        "-y",
+        "@dibs.ai/dibs@latest",
+        "mcp",
+      ],
+    ],
+  ],
+  "changed": [
+    "<ROOT>/project/.agents/skills/dibs/SKILL.md",
+  ],
+  "files": {
+    "project/.agents/skills/dibs/SKILL.md": "(file)",
+  },
+  "message": "Setup commands/files completed; not proof of installed or runtime tools. Restart codex. Skill and MCP setup only; no native panel installed.",
+  "status": "configured",
+}
+`;
+
+exports[`cursor setup files and checks 1`] = `
+{
+  "after": [
+    {
+      "message": "dibs skill file present: <ROOT>/project/.cursor/skills/dibs/SKILL.md; contents and runtime loading not verified.",
+      "name": "agent-config",
+      "status": "pass",
+    },
+    {
+      "message": "dibs MCP declaration present: <ROOT>/project/.cursor/mcp.json; enabled state, installed package and live tools not verified.",
+      "name": "agent-config",
+      "status": "pass",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "before": [
+    {
+      "message": "No dibs agent configuration evidence found for cursor. Ask for user consent before installing or changing agent configuration. Run dibs init --agent cursor --install-agent (or dibs setup cursor) after consent, then restart cursor. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "calls": [],
+  "changed": [
+    "<ROOT>/project/.cursor/skills/dibs/SKILL.md",
+    "<ROOT>/project/.cursor/mcp.json",
+  ],
+  "files": {
+    "project/.cursor/mcp.json": "{
+  "mcpServers": {
+    "dibs": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@dibs.ai/dibs@latest",
+        "mcp"
+      ],
+      "env": {
+        "DIBS_AGENT": "cursor"
+      }
+    }
+  }
+}
+",
+    "project/.cursor/skills/dibs/SKILL.md": "(file)",
+  },
+  "message": "Setup commands/files completed; not proof of installed or runtime tools. Restart cursor. Skill and MCP setup only; no native panel installed.",
+  "status": "configured",
+}
+`;
+
+exports[`opencode setup files and checks 1`] = `
+{
+  "after": [
+    {
+      "message": "dibs skill file present: <ROOT>/project/.opencode/skills/dibs/SKILL.md; contents and runtime loading not verified.",
+      "name": "agent-config",
+      "status": "pass",
+    },
+    {
+      "message": "dibs MCP declaration present: <ROOT>/project/opencode.json; enabled state, installed package and live tools not verified.",
+      "name": "agent-config",
+      "status": "pass",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "before": [
+    {
+      "message": "No dibs agent configuration evidence found for opencode. Ask for user consent before installing or changing agent configuration. Run dibs init --agent opencode --install-agent (or dibs setup opencode) after consent, then restart opencode. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "calls": [],
+  "changed": [
+    "<ROOT>/project/.opencode/skills/dibs/SKILL.md",
+    "<ROOT>/project/opencode.json",
+  ],
+  "files": {
+    "project/.opencode/skills/dibs/SKILL.md": "(file)",
+    "project/opencode.json": "{
+  "mcp": {
+    "dibs": {
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@dibs.ai/dibs@latest",
+        "mcp"
+      ],
+      "enabled": true,
+      "environment": {
+        "DIBS_AGENT": "opencode"
+      }
+    }
+  }
+}
+",
+  },
+  "message": "Setup commands/files completed; not proof of installed or runtime tools. Restart opencode. Skill and MCP setup only; no TUI panel. Add {"plugins":["@dibs.ai/opencode"]} to cli.json for the panel (see plugins/opencode/README.md).",
+  "status": "configured",
+}
+`;
+
+exports[`pi setup files and checks 1`] = `
+{
+  "after": [
+    {
+      "message": "No dibs agent configuration evidence found for pi. Ask for user consent before installing or changing agent configuration. Run dibs init --agent pi --install-agent (or dibs setup pi) after consent, then /reload in Pi. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "before": [
+    {
+      "message": "No dibs agent configuration evidence found for pi. Ask for user consent before installing or changing agent configuration. Run dibs init --agent pi --install-agent (or dibs setup pi) after consent, then /reload in Pi. Commands/configuration do not prove runtime tool registration.",
+      "name": "agent-config",
+      "status": "warn",
+    },
+    {
+      "message": "Current-session tool registration unknown. The agent must check its available todo_list, todo_create, todo_edit, todo_status, todo_link, todo_link_add, todo_link_resolve and todo_wait tool inventory without invoking task tools or syncing. Filesystem configuration is not proof of installed packages or loaded tools.",
+      "name": "agent-runtime",
+      "status": "warn",
+    },
+  ],
+  "calls": [
+    [
+      "pi",
+      [
+        "install",
+        "npm:@dibs.ai/pi",
+      ],
+    ],
+  ],
+  "changed": [],
+  "files": {},
+  "message": "Setup commands/files completed; not proof of installed or runtime tools. Run /reload in Pi.",
+  "status": "configured",
+}
+`;

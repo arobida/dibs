@@ -1,86 +1,16 @@
 import type { Ctx } from "./ctx.ts";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { home, readJsonl, withLock, withLockSync } from "./util.ts";
-import { findId, newId, runFile } from "./tasks.ts";
+import { newId } from "./tasks.ts";
+import { addId, ensureConfig, readConfig } from "./config.ts";
+import { dibsHome, ensureGlobalHome, registryFile, saveRegistry, toProject, withLegacy } from "./registry.ts";
 
-const { name, version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-// Pinned to this install's version so editors validate against the options it supports. scripts/bump.ts tags releases <name>@<version>.
-export { version };
-export const schemaUrl = `https://raw.githubusercontent.com/arobida/dibs/v${version}/packages/dibs/schema.json`;
-
-// JSONC: drops comments, then trailing commas (second pass catches a comma that sat before a comment); strings are kept as-is.
-const stripJsonc = (t: string) => t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(\s*[}\]])/g, (_m, str, close) => str ?? close ?? "");
-export function parseJsonc(text: string, path: string): any {
-	if (!text.trim()) return {};
-	let config: any;
-	try { config = JSON.parse(stripJsonc(stripJsonc(text))); } catch (error: any) { throw new Error(`Invalid JSON in ${path}: ${error.message}`); }
-	if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error(`${path} must hold a JSON object`);
-	return config;
-}
-
-export const writeConfig = (dir: string, config: object) => writeFileSync(join(dir, "config.json"), JSON.stringify({ $schema: schemaUrl, ...config }, null, 2) + "\n");
-const ensureConfig = (dir: string) => { readConfig(dir); if (!existsSync(join(dir, "config.json"))) writeConfig(dir, {}); };
-
-// <dir>/config.json (JSONC). Keeps "$schema" pointed at this version.
-export function readConfig(dir: string): { adapters?: Record<string, { sync?: boolean; human?: string }>; file?: string; scope?: string; id?: string } {
-	const path = join(dir, "config.json");
-	let text: string;
-	try { text = readFileSync(path, "utf8"); }
-	catch (error: any) { if (error.code === "ENOENT") return {}; throw new Error(`Cannot read ${path}: ${error.message}`); }
-	const config = parseJsonc(text, path);
-	if (config.backend !== undefined) throw new Error(`"backend" was replaced by "adapters" in ${path}`);
-	if (config.adapters !== undefined && (typeof config.adapters !== "object" || Array.isArray(config.adapters) || Object.entries(config.adapters).some(([k, v]: [string, any]) => !["dex", "things"].includes(k) || !v || typeof v !== "object" || (v.sync !== undefined && typeof v.sync !== "boolean") || (v.human !== undefined && (typeof v.human !== "string" || !v.human.trim()))))) throw new Error(`Invalid adapters in ${path}`);
-	if (config.file !== undefined && (typeof config.file !== "string" || !config.file.trim())) throw new Error(`Invalid file in ${path}`);
-	if (config.scope !== undefined && !["project", "global", "temp"].includes(config.scope)) throw new Error(`Invalid scope in ${path}`);
-	if (config.id !== undefined && (typeof config.id !== "string" || !/^[\w-]+$/.test(config.id))) throw new Error(`Invalid id in ${path}`);
-	return config;
-}
-
-// Adds the project id to an existing config by text insert after the opening brace, keeping comments.
-function addId(dir: string, id: string) {
-	const path = join(dir, "config.json"), config = readConfig(dir);
-	if (!existsSync(path)) return writeConfig(dir, { id });
-	const text = readFileSync(path, "utf8");
-	if (!text.trim()) return writeConfig(dir, { id });
-	const comma = Object.keys(config).length ? "," : "";
-	writeFileSync(path, text.replace(/^(\s*(?:\/\/[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*)\{/, `$1{\n  "id": ${JSON.stringify(id)}${comma}`));
-}
-
-// One line of ~/.dibs/projects/projects.jsonl.
-export interface Project { id: string; name: string; path: string; scope: string; created: string }
-const toProject = (r: Record<string, unknown>): Project => {
-	for (const k of ["id", "name", "path", "scope", "created"]) if (typeof r[k] !== "string") throw new Error(`bad ${k}`);
-	return r as unknown as Project;
-};
-
-// Falls back to the old .pi-do folder when only that exists, so existing stores keep working.
-const withLegacy = (dir: string) => existsSync(dir) || !existsSync(dir.replace(/\.dibs$/, ".pi-do")) ? dir : dir.replace(/\.dibs$/, ".pi-do");
-export const dibsHome = () => process.env.DIBS_HOME || withLegacy(join(homedir(), ".dibs"));
-
-export interface GlobalHomeStatus { dir: string; existed: boolean; created: boolean }
-
-export function globalHomeReady(root = dibsHome()): boolean {
-	return existsSync(root) && existsSync(join(root, "config.json")) && existsSync(join(root, "projects", "projects.jsonl"));
-}
-
-// Ensures ~/.dibs (or DIBS_HOME) has config.json and projects/projects.jsonl without overwriting existing files.
-export function ensureGlobalHome(): GlobalHomeStatus {
-	const dir = dibsHome();
-	const existed = globalHomeReady(dir);
-	mkdirSync(join(dir, "projects"), { recursive: true });
-	ensureConfig(dir);
-	if (!existsSync(join(dir, "projects", "projects.jsonl"))) writeFileSync(join(dir, "projects", "projects.jsonl"), "");
-	return { dir, existed, created: !existed };
-}
-
-const registryFile = () => join(dibsHome(), "projects", "projects.jsonl");
-function saveRegistry(projects: Project[]) {
-	const temp = `${registryFile()}.${randomUUID()}.tmp`;
-	writeFileSync(temp, projects.map((p) => JSON.stringify(p) + "\n").join("")); renameSync(temp, registryFile());
-}
+export * from "./config.ts";
+export * from "./registry.ts";
+export * from "./links.ts";
 
 // Nearest ancestor with a dibs folder; the home dir and the global dibs home are never projects.
 export function findRoot(cwd: string): string | undefined {
@@ -136,6 +66,12 @@ export function initStore(ctx: Ctx, global = false): string {
 	mkdirSync(dirname(file), { recursive: true });
 	if (!existsSync(file)) writeFileSync(file, "", { flag: "wx", mode: 0o600 });
 	return file;
+}
+
+// settings + storeFile in one call, with storeFile's side effects.
+export function openStore(ctx: Ctx, opts: { global?: boolean } = {}): { file: string; settings: Settings } {
+	const s = settings(ctx, opts.global);
+	return { file: storeFile(ctx, s), settings: s };
 }
 
 // Resolves the todos file, creating the dibs folder, config, list index, project registration and Hello World todo on first use.
@@ -215,53 +151,4 @@ export async function setScope(ctx: Ctx, scope: string, opts: { dryRun?: boolean
 		if (scope === "project") rmSync(from, { recursive: true, force: true });
 	});
 	return `Scope set to ${scope}: ${storeFile(ctx, settings(ctx))}`;
-}
-
-const findTask = (file: string, id: string): any => {
-	const items = JSON.parse(runFile(file, ["list"]) as string);
-	return items.find((t: any) => t.id === findId(items, id, file));
-};
-
-// `[name](dibs://<project-id>/<task-id>)`; only registered stores can be resolved later.
-export function link(ctx: Ctx, id: string): string {
-	const s = settings(ctx);
-	if (s.scope === "temp" || s.file) throw new Error(`Cannot link: ${s.file ? "explicit-file" : "temp-scope"} stores are not registered, so the link could never be resolved`);
-	const t = findTask(storeFile(ctx, s), id);
-	return `[${t.name}](dibs://${s.id}/${t.id})`;
-}
-
-// Writes a task's link into a Markdown file as a list item, so agents never type dibs:// URLs themselves.
-// With a heading, the item goes at the end of that section (before the next heading of the same or higher level).
-export async function addLink(ctx: Ctx, id: string, file: string, heading?: string): Promise<string> {
-	const item = `- ${link(ctx, id)}`, path = resolve(ctx.cwd, file);
-	return withLock(path, () => {
-	const text = existsSync(path) ? readFileSync(path, "utf8") : "";
-	const lines = text.trim() ? text.replace(/\s+$/, "").split("\n") : [];
-	const level = (l: string) => l.match(/^(#{1,6})\s/)?.[1].length ?? 0;
-	if (!heading) lines.push(item);
-	else {
-		const want = heading.replace(/^#+\s*/, "").trim();
-		const at = lines.findIndex((l) => level(l) && l.replace(/^#+\s*/, "").trim() === want);
-		if (at < 0) throw new Error(`No heading "${want}" in ${file}`);
-		let end = lines.findIndex((l, i) => i > at && level(l) && level(l) <= level(lines[at]));
-		if (end < 0) end = lines.length;
-		while (end > at + 1 && !lines[end - 1].trim()) end--;
-		lines.splice(end, 0, item);
-	}
-	writeFileSync(path, lines.join("\n") + "\n");
-	return `Added ${item} to ${file}`;
-	});
-}
-
-// Looks the project up in the registry and reads its store; never a stale copy at an old path.
-export function resolveLink(url: string): string {
-	// Accepts a bare URL or todo_link's own `[name](dibs://...)` output.
-	const m = url.trim().match(/^(?:\[[^\]]*\]\()?dibs:\/\/([\w-]+)\/([\w-]+)\)?$/);
-	if (!m) throw new Error(`Invalid dibs URL: ${url}`);
-	const p = readJsonl(registryFile(), toProject).find((r) => r.id === m[1]);
-	if (!p) throw new Error(`Unknown project: ${m[1]}`);
-	const local = localDir(p.path);
-	if (!existsSync(p.path) || readConfig(local).id !== p.id) throw new Error(`Project ${p.id} is no longer at ${p.path}; run dibs in its new location to update the registry`);
-	const t = findTask(join(p.scope === "global" ? globalDir(p) : local, "todos", `${p.name}.todos.jsonl`), m[2]);
-	return `${t.name}\nState: ${t.completed ? "completed" : t.started_at ? "started" : "open"}\nResult: ${t.result ?? ""}`;
 }

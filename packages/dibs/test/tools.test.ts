@@ -6,33 +6,59 @@ import { join } from "node:path";
 vi.mock("@earendil-works/pi-tui", () => ({ truncateToWidth: (t: string) => t, Text: class { setText() {} render() { return []; } } }));
 vi.mock("@earendil-works/pi-coding-agent", () => ({ getAgentDir: () => `${process.env.HOME}/.pi/agent` }));
 process.env.DIBS_HOME = mkdtempSync(join(tmpdir(), "dibs-home-"));
-const { listNote, toolArgs } = await import("../src/core/tools.ts");
+const { listNote, runTool } = await import("../src/core/tools.ts");
 const { runFile } = await import("../src/core/tasks.ts");
 const { default: extension } = await import("../../../plugins/pi/index.ts");
 
-const o = { creator: "me-agent", claim: "c1", user: async () => "octo" };
-
-test("edit with only human \"\" clears the assignee", async () => {
-	expect(await toolArgs("edit", { id: "x", human: "" }, o)).toEqual(["edit", "x", "--human", ""]);
-});
-test("empty description on create is dropped; human is the current user", async () => {
-	const a = await toolArgs("create", { name: "n", description: "" }, o);
-	expect(a).not.toContain("--description");
-	expect(a).toEqual(["create", "n", "--created-by", "me-agent", "--claim", "c1", "--human", "octo"]);
-});
-test("create: human \"\" means not given; human and idempotency_key pass through", async () => {
-	expect(await toolArgs("create", { name: "n", human: "" }, o)).toContain("octo");
-	expect(await toolArgs("create", { name: "n", human: "bob", idempotency_key: "k1" }, o)).toEqual(["create", "n", "--created-by", "me-agent", "--claim", "c1", "--human", "bob", "--idempotency-key", "k1"]);
-});
-test("human me resolves via user()", async () => {
-	expect(await toolArgs("list", { human: "me" }, o)).toEqual(["list", "--human", "octo"]);
-});
-test("blocked_by arrays are joined", async () => {
-	expect(await toolArgs("edit", { id: "x", blocked_by: ["a", "b"] }, o)).toEqual(["edit", "x", "--blocked-by", "a,b"]);
-});
-test("status completed adds claim and force", async () => {
-	expect(await toolArgs("status", { id: "x", status: "completed", force: true }, o)).toEqual(["complete", "x", "--result", "Completed", "--claim", "c1", "--completed-by", "me-agent", "--force"]);
-});
+const o = { creator: "me-agent", claim: "c1", sync: async () => {} };
+// Runs runTool against a temp store; DIBS_USER stands in for the GitHub user.
+async function withStore<T>(fn: (t: (action: string, p: Record<string, any>, opts?: Partial<typeof o>) => ReturnType<typeof runTool>, file: string) => Promise<T>): Promise<T> {
+	const dir = mkdtempSync(join(tmpdir(), "dibs-rt-")), prev = [process.env.DIBS_FILE, process.env.DIBS_USER];
+	process.env.DIBS_FILE = join(dir, "tasks.jsonl"); process.env.DIBS_USER = "octo";
+	try { return await fn((a, p, opts) => runTool({ cwd: dir, trusted: () => true, sessionId: () => "s", exec: async () => ({ code: 1, stdout: "", stderr: "" }) } as any, a, p, { ...o, ...opts }), process.env.DIBS_FILE); }
+	finally { for (const [k, v] of [["DIBS_FILE", prev[0]], ["DIBS_USER", prev[1]]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v; rmSync(dir, { recursive: true, force: true }); }
+}
+test("create drops an empty description, defaults human to the current user and returns the task", () => withStore(async (t, file) => {
+	const { text, task } = await t("create", { name: "n", description: "" });
+	expect(text).toContain("no description");
+	expect(task).toMatchObject({ name: "n", human: "octo", created_by: "me-agent" });
+	expect(JSON.parse(await runFile(file, ["list"]))[0].id).toBe(task!.id);
+}));
+test("create: human \"\" means not given; human and idempotency_key pass through", () => withStore(async (t) => {
+	expect((await t("create", { name: "a", human: "" })).task!.human).toBe("octo");
+	const b = await t("create", { name: "b", human: "bob", idempotency_key: "k1" });
+	expect(b.task).toMatchObject({ human: "bob", idempotency_key: "k1" });
+	expect((await t("create", { name: "b", human: "bob", idempotency_key: "k1" })).text).toContain("Already created");
+}));
+test("human me resolves via DIBS_USER and filters list", () => withStore(async (t) => {
+	await t("create", { name: "mine", description: "" });
+	await t("create", { name: "theirs", description: "", human: "bob" });
+	expect(JSON.parse((await t("list", { human: "me" })).text).map((x: any) => x.name)).toEqual(["mine"]);
+}));
+test("blocked_by arrays work on edit; edit needs a field; description \"\" clears", () => withStore(async (t) => {
+	const a = (await t("create", { name: "a", description: "d" })).task!, b = (await t("create", { name: "b", description: "" })).task!;
+	expect((await t("edit", { id: b.id, blocked_by: [a.id] })).task!.blocked_by).toEqual([a.id]);
+	expect((await t("edit", { id: a.id, description: "" })).task!.description ?? "").toBe("");
+	await expect(t("edit", { id: a.id })).rejects.toThrow("at least one");
+}));
+test("status completed uses claim, result and creator; started returns the full id", () => withStore(async (t) => {
+	const a = (await t("create", { name: "a", description: "" })).task!;
+	expect((await t("status", { id: a.id.slice(a.id.indexOf("-") + 1), status: "started" })).task!.id).toBe(a.id);
+	const done = await t("status", { id: a.id, status: "completed", force: true });
+	expect(done.text).toContain("result: Completed");
+	expect(done.task).toMatchObject({ completed: true });
+	await expect(t("status", { id: a.id, status: "started", result: "x" })).rejects.toThrow("result is only");
+}));
+test("sync runs before list and after a change, not after wait", () => withStore(async (t) => {
+	let n = 0;
+	const sync = async () => { n++; };
+	const a = (await t("create", { name: "a", description: "" }, { sync })).task!;
+	expect(n).toBe(1);
+	await t("list", {}, { sync });
+	expect(n).toBe(2);
+	await t("wait", { ids: [a.id], timeout_seconds: 1 }, { sync });
+	expect(n).toBe(2);
+}));
 
 test("Pi tracks the full id when started by a short prefix", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "dibs-tools-")), prev = process.env.DIBS_FILE;
@@ -52,7 +78,6 @@ test("Pi tracks the full id when started by a short prefix", async () => {
 	}
 });
 test("array query becomes repeated --query flags and matches any item", async () => {
-	expect(await toolArgs("list", { query: ["a1", " ", "b2"] }, o)).toEqual(["list", "--query", "a1", "--query", "b2"]);
 	const dir = mkdtempSync(join(tmpdir(), "dibs-q-")), file = join(dir, "t.todos.jsonl");
 	try {
 		const { writeFileSync } = await import("node:fs");
@@ -68,18 +93,9 @@ test("an empty list result explains the query instead of returning []", () => {
 	expect(listNote("[]", { query: ["a", "b"], ready: true })).toContain('query "a" or "b", ready');
 	expect(listNote("[]", {})).toBe("No tasks in this store yet.");
 });
-test("edit keeps description \"\" so it clears; create drops it", async () => {
-	expect(await toolArgs("edit", { id: "x", description: "" }, o)).toEqual(["edit", "x", "--description", ""]);
-});
-test("human me that cannot be resolved throws", async () => {
-	await expect(toolArgs("list", { human: "me" }, { ...o, user: async () => undefined })).rejects.toThrow('Cannot resolve "me"');
-});
-test("ready passes query and runFile ready filters by it", async () => {
-	expect(await toolArgs("list", { ready: true, query: "foo" }, o)).toEqual(["ready", "--query", "foo"]);
-	const dir = mkdtempSync(join(tmpdir(), "ready-q-"));
-	const f = join(dir, "t.jsonl");
-	await runFile(f, ["create", "alpha", "--created-by", "a", "--claim", "c", "--human", ""]);
-	await runFile(f, ["create", "beta", "--created-by", "a", "--claim", "c", "--human", ""]);
-	expect(JSON.parse(await runFile(f, ["ready", "--query", "alp"]) as string).map((t: any) => t.name)).toEqual(["alpha"]);
-	rmSync(dir, { recursive: true });
-});
+test("ready and list filter by query", () => withStore(async (t) => {
+	await t("create", { name: "alpha", description: "", human: "" });
+	await t("create", { name: "beta", description: "", human: "" });
+	expect(JSON.parse((await t("list", { ready: true, query: "alp" })).text).map((x: any) => x.name)).toEqual(["alpha"]);
+	expect(JSON.parse((await t("list", { query: ["ALP", " ", "bet"] })).text).map((x: any) => x.name)).toEqual(["alpha", "beta"]);
+}));
