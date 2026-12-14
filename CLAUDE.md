@@ -27,4 +27,4 @@ dibs is one task store shared by several coding agents. Each project has a JSONL
 
 - The version must match in `packages/dibs/package.json`, `plugins/pi` and `plugins/opencode` `package.json`, `packages/dibs/jsr.json`, `plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json` and `.claude-plugin/marketplace.json`; `scripts/release.ts` refuses to publish otherwise.
 - `X.Y.Z-dev.N` publishes to the npm `dev` tag from any branch; a stable version needs a `CHANGELOG.md` section and a tag reachable from `origin/main`.
-- `vp run release` reads `npm-token` and `jsr-token` from the macOS Keychain.
+- `vp run release` reads `NPM_TOKEN` and `JSR_TOKEN` from deadbolt through `.env.tpl` (`deadbolt run --env-file`).

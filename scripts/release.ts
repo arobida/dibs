@@ -41,18 +41,10 @@ if (stable) {
 }
 const distTag = npmDistTag(version);
 
-async function resolveJsrToken(): Promise<string> {
-	const fromEnv = process.env.JSR_TOKEN?.trim();
-	if (fromEnv) return fromEnv;
-	if (!process.argv.includes("--jsr")) return "";
-	if (process.platform !== "darwin") {
-		throw new Error("JSR_TOKEN is required on non-macOS hosts when using --jsr (Keychain lookup is macOS-only)");
-	}
-	const result = await $`security find-generic-password -s jsr-token -w`.stdout("piped").noThrow(); // piped: inherited stdout prints the token and leaves .stdout unreadable
-	if (result.code !== 0) {
-		throw new Error("JSR Keychain entry `jsr-token` not found; set JSR_TOKEN or run: security add-generic-password -U -a \"$USER\" -s jsr-token -w");
-	}
-	return result.stdout.trim();
+function resolveJsrToken(): string {
+	const token = process.env.JSR_TOKEN?.trim();
+	if (token || !process.argv.includes("--jsr")) return token ?? "";
+	throw new Error("JSR_TOKEN is required with --jsr; run through `deadbolt run --env-file .env.tpl` or set it");
 }
 
 const npmLive = async (name: string, ver: string, tries = 1) => {
@@ -85,7 +77,7 @@ if (dryRun) {
 	process.exit(0);
 }
 
-// NPM_TOKEN (e.g. from the Keychain via `vp run release`) overrides ~/.npmrc; npm expands ${NPM_TOKEN} itself, so the token never touches disk.
+// NPM_TOKEN (e.g. from deadbolt via `vp run release`) overrides ~/.npmrc; npm expands ${NPM_TOKEN} itself, so the token never touches disk.
 if (process.env.NPM_TOKEN?.trim()) {
 	const npmrc = join(tmpdir(), "dibs-release.npmrc");
 	await writeFile(npmrc, "//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n");
@@ -95,7 +87,7 @@ if (process.env.NPM_TOKEN?.trim()) {
 if ((await $`npm whoami`.quiet().noThrow()).code) throw new Error("not logged in to npm: run `npm login`");
 // A package that requires 2FA may stage a token-only publish; pass NPM_OTP to release it.
 const otp = process.env.NPM_OTP ? ["--otp", process.env.NPM_OTP] : [];
-const jsrToken = wantJsr ? await resolveJsrToken() : "";
+const jsrToken = wantJsr ? resolveJsrToken() : "";
 
 // Rebuild before publishing so retries never ship stale artifacts
 await $`vp run build`;

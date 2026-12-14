@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `vp run release` and `vp run bump` read the npm and JSR tokens from deadbolt (`.env.tpl`) instead of the macOS Keychain. Store them as deadbolt items `npm-token` and `jsr-token`.
 - `dibs prime` prints the workflow rule and up to 10 ready tasks; `--hook-json` wraps them for a Claude Code SessionStart hook. The Claude Code plugin runs it on startup, resume and compact, and `doctor` checks the hook is installed.
 - Breaking: dibs no longer reads `.pi-do/` or `~/.pi-do/`. Rename the folder to `.dibs/` (or `~/.dibs/`) to keep its tasks.
 - `dibs setup <agent> --remove` undoes setup: it deletes the dibs skill and the `dibs` MCP entry and keeps other servers. It needs `--yes` or `--dry-run`.

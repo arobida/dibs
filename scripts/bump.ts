@@ -48,7 +48,7 @@ if (dryRun) {
 	else if (stable) console.log(`CHANGELOG.md: already has ## ${version}`);
 	else console.log("CHANGELOG.md: unchanged for prerelease");
 	console.log(`would commit, tag v${version}, and push atomically`);
-	console.log(noPublish ? "would skip publish (--no-publish)" : "would run: node scripts/release.ts --jsr");
+	console.log(noPublish ? "would skip publish (--no-publish)" : "would run: deadbolt run --env-file .env.tpl -- node scripts/release.ts --jsr");
 	process.exit(0);
 }
 
@@ -75,5 +75,5 @@ if (noPublish) {
 	process.exit(0);
 }
 
-// --jsr reads the JSR token from the Keychain when JSR_TOKEN is unset (macOS)
-await $`node scripts/release.ts --jsr`;
+// deadbolt supplies NPM_TOKEN and JSR_TOKEN from .env.tpl
+await $`deadbolt run --env-file .env.tpl -- node scripts/release.ts --jsr`;

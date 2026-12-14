@@ -14,7 +14,7 @@
     "test:ui": "vp run build && vp run build:agent claude-code && rex do packages/dibs/test/e2e/panel.lua",
     "build:agent": "node scripts/build-agent.ts",
     "changelog": "node scripts/changelog.ts",
-    "release": "NPM_TOKEN=$(security find-generic-password -s npm-token -w) JSR_TOKEN=$(security find-generic-password -s jsr-token -w) node scripts/release.ts",
+    "release": "deadbolt run --env-file .env.tpl -- node scripts/release.ts",
     "release:check": "node scripts/release.ts --dry-run",
     "bump": "node scripts/bump.ts"
   },
