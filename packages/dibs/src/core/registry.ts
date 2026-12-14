@@ -11,9 +11,7 @@ export const toProject = (r: Record<string, unknown>): Project => {
 	return r as unknown as Project;
 };
 
-// Falls back to the old .pi-do folder when only that exists, so existing stores keep working.
-export const withLegacy = (dir: string) => existsSync(dir) || !existsSync(dir.replace(/\.dibs$/, ".pi-do")) ? dir : dir.replace(/\.dibs$/, ".pi-do");
-export const dibsHome = () => process.env.DIBS_HOME || withLegacy(join(homedir(), ".dibs"));
+export const dibsHome = () => process.env.DIBS_HOME || join(homedir(), ".dibs");
 
 export interface GlobalHomeStatus { dir: string; existed: boolean; created: boolean }
 

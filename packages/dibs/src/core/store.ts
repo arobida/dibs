@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { home, readJsonl, withLock, withLockSync } from "./util.ts";
 import { newId } from "./tasks.ts";
 import { addId, ensureConfig, readConfig } from "./config.ts";
-import { dibsHome, ensureGlobalHome, registryFile, saveRegistry, toProject, withLegacy } from "./registry.ts";
+import { dibsHome, ensureGlobalHome, registryFile, saveRegistry, toProject } from "./registry.ts";
 
 export * from "./config.ts";
 export * from "./registry.ts";
@@ -16,8 +16,8 @@ export * from "./links.ts";
 export function findRoot(cwd: string): string | undefined {
 	const real = (p: string) => { try { return realpathSync(p); } catch { return resolve(p); } }, skip = real(dibsHome()); // real: cwd is symlink-resolved, DIBS_HOME may not be
 	for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-		const marked = [".agents/dibs", ".dibs", ".pi-do"].some((m) => existsSync(join(dir, m)));
-		if (marked && dir !== homedir() && real(join(dir, ".dibs")) !== skip && real(join(dir, ".pi-do")) !== skip) return dir;
+		const marked = [".agents/dibs", ".dibs"].some((m) => existsSync(join(dir, m)));
+		if (marked && dir !== homedir() && real(join(dir, ".dibs")) !== skip) return dir;
 		if (dirname(dir) === dir) return undefined;
 	}
 }
@@ -25,7 +25,7 @@ export const projectRoot = (cwd: string) => findRoot(cwd) ?? resolve(cwd);
 
 export interface Settings { root: string; adapters: Record<string, { sync?: boolean; human?: string }>; file?: string; scope: string; base: string; local: string; name: string; id: string; registered: boolean }
 
-export const localDir = (cwd: string) => existsSync(join(cwd, ".agents", "dibs")) ? join(cwd, ".agents/dibs") : withLegacy(join(cwd, ".dibs"));
+export const localDir = (cwd: string) => existsSync(join(cwd, ".agents", "dibs")) ? join(cwd, ".agents/dibs") : join(cwd, ".dibs");
 export const globalDir = (s: { name: string; id: string }) => join(dibsHome(), "projects", `${s.name}.${s.id}`);
 
 // The project's id lives in its local config.json (kept in place across scopes) and keys its projects.jsonl record.

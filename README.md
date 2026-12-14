@@ -68,7 +68,7 @@ To tie code or docs to a task, put the link in a one-line comment with a reason:
 
 Every command takes `--global` (use this project's store under `~/.dibs/projects/`) and `--json`. Mutation commands (`create`, `start`, `complete`, `edit`, `link`, and others) emit stable JSON objects when `--json` is set, so agents can chain with `jq` instead of parsing prose. `--agent <host>` selects the host for init setup and doctor checks without changing `DIBS_AGENT` creator identity. Ids accept a unique prefix: `start a1b` works when only one id starts with `a1b`.
 
-The CLI finds the project by walking up from the current directory to the nearest folder that holds a `.dibs/`, `.agents/dibs/` or `.pi-do/` folder, so commands work from any subfolder. The home folder and `~/.dibs` never count. That folder is the project for trust, the store, the project name and registration. `DIBS_TRUST=1` trusts the current directory without such a folder. An untrusted directory gets the temp store.
+The CLI finds the project by walking up from the current directory to the nearest folder that holds a `.dibs/` or `.agents/dibs/` folder, so commands work from any subfolder. The home folder and `~/.dibs` never count. That folder is the project for trust, the store, the project name and registration. `DIBS_TRUST=1` trusts the current directory without such a folder. An untrusted directory gets the temp store.
 
 | Variable | Effect |
 |---|---|

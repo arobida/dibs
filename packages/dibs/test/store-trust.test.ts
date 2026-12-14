@@ -74,13 +74,12 @@ test("link is refused for a store set via config.file", async () => {
  }
 });
 
-test("falls back to an existing .pi-do folder when .dibs is missing", async () => {
+test("ignores a legacy .pi-do folder", async () => {
  const { localDir } = await import("../src/core/store.ts");
  const cwd = mkdtempSync(join(tmpdir(), "dibs-cwd-"));
  try {
   expect(localDir(cwd)).toBe(join(cwd, ".dibs"));
-  mkdirSync(join(cwd, ".pi-do")); expect(localDir(cwd)).toBe(join(cwd, ".pi-do"));
-  mkdirSync(join(cwd, ".dibs")); expect(localDir(cwd)).toBe(join(cwd, ".dibs"));
+  mkdirSync(join(cwd, ".pi-do")); expect(localDir(cwd)).toBe(join(cwd, ".dibs"));
  } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
 
