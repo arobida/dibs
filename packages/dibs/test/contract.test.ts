@@ -82,7 +82,7 @@ test("mcp tools/call reply contract", async () => {
 	const client = new Client({ name: "test", version: "0" });
 	await client.connect(new StdioClientTransport({
 		command: "node", args: [join(import.meta.dirname, "../src/cli/index.ts"), "mcp"], cwd: dir,
-		env: { ...process.env as Record<string, string>, DIBS_HOME: dir, DIBS_TRUST: "1", DIBS_SCOPE: "project", DIBS_SESSION: "mcp-contract", DIBS_USER: "tester" },
+		env: { ...process.env as Record<string, string>, DIBS_HOME: dir, DIBS_TRUST: "1", DIBS_SCOPE: "project", DIBS_SESSION: "mcp-contract", DIBS_USER: "tester", DIBS_AGENT: "claude-code" },
 	}));
 	const norm = normalizer(dir);
 	const out: string[] = [];
