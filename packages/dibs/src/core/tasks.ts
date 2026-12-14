@@ -44,7 +44,7 @@ function checkBlockers(items: Task[], id: string, blockers: string[] = []) {
 const live = (task: Task) => !!task.claimed_by && (task.claimed_by.startsWith("cli:") || isAlive(Number(task.claimed_by.split(":").pop())));
 // Pi claims end in :pid; drop it so a restarted session is still the same creator.
 const session = (c: string) => (c.startsWith("cli:") ? c : c.replace(/:\d+$/, ""));
-export const splitIds = (s?: string) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
+export const splitIds = (s?: string): string[] | undefined => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
 // Short project-prefixed ids (like Dex/Beads) so agents copy a few characters, not a UUID.
 const prefix = (file: string) => (basename(file).replace(/\.todos\.jsonl$/, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4) || "task");
 export const newId = (file: string, items: Task[]): string => { for (;;) { const id = `${prefix(file)}-${randomBytes(4).toString("hex").slice(0, 6)}`; if (!items.some((t) => t.id === id)) return id; } };
