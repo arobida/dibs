@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ const tmp = () => mkdtempSync(join(tmpdir(), "dibs-root-"));
 const run = (cwd: string, home: string, ...args: string[]) => {
 	const env: Record<string, string | undefined> = { ...process.env, DIBS_HOME: home, DIBS_SCOPE: "project" };
 	delete env.DIBS_SESSION; delete env.DIBS_TRUST; delete env.DIBS_SCOPE;
-	const p = spawnSync("nub", [cli, ...args], { cwd, env: env as any });
+	const p = spawnSync("node", [cli, ...args], { cwd, env: env as any });
 	return { out: String(p.stdout), err: String(p.stderr), code: p.status };
 };
 

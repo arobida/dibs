@@ -58,7 +58,7 @@ async function resolveJsrToken(): Promise<string> {
 const npmLive = async (name: string, ver: string, tries = 1) => {
 	for (let i = 0; i < tries; i++) {
 		if (i) await sleep(3000); // a token publish is staged and goes live after about two minutes
-		// ask the registry directly: nub view serves cached metadata and misses a fresh publish for minutes
+		// ask the registry directly: npm view serves cached metadata and misses a fresh publish for minutes
 		const meta = await fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}`, { headers: { "cache-control": "no-cache" } });
 		if (!meta.ok && meta.status !== 404) throw new Error(`npm registry returned ${meta.status} for ${name}`);
 		if (meta.ok && ver in ((await meta.json()).versions ?? {})) return true;
@@ -85,32 +85,32 @@ if (dryRun) {
 	process.exit(0);
 }
 
-// NPM_TOKEN (e.g. from the Keychain via `nub run release`) overrides ~/.npmrc; npm expands ${NPM_TOKEN} itself, so the token never touches disk.
+// NPM_TOKEN (e.g. from the Keychain via `vp run release`) overrides ~/.npmrc; npm expands ${NPM_TOKEN} itself, so the token never touches disk.
 if (process.env.NPM_TOKEN?.trim()) {
 	const npmrc = join(tmpdir(), "dibs-release.npmrc");
 	await writeFile(npmrc, "//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n");
 	process.env.NPM_CONFIG_USERCONFIG = npmrc;
 }
 // An expired npm token makes publish fail with a misleading 404, so check the login first.
-if ((await $`nub whoami`.quiet().noThrow()).code) throw new Error("not logged in to npm: run `nub login`");
+if ((await $`npm whoami`.quiet().noThrow()).code) throw new Error("not logged in to npm: run `npm login`");
 // A package that requires 2FA may stage a token-only publish; pass NPM_OTP to release it.
 const otp = process.env.NPM_OTP ? ["--otp", process.env.NPM_OTP] : [];
 const jsrToken = wantJsr ? await resolveJsrToken() : "";
 
 // Rebuild before publishing so retries never ship stale artifacts
-await $`nub run build`;
+await $`vp run build`;
 
 // core first: the agent packages depend on it
 for (const dir of dirs) {
 	const { name } = JSON.parse(await readFile(`${dir}/package.json`, "utf8"));
 	if (await npmLive(name, version)) { console.log(`npm ${name}@${version}: already published, skipping`); continue; }
-	const pub = await $`nub publish --access public --tag ${distTag} ${otp} ${stable ? [] : ["--no-git-checks"]}`.cwd(dir).noThrow();
+	const pub = await $`pnpm publish --access public --tag ${distTag} ${otp} ${stable ? [] : ["--no-git-checks"]}`.cwd(dir).noThrow();
 	if (pub.code !== 0) {
-		console.error(`nub publish exited ${pub.code}`); // its output already went to the terminal
+		console.error(`pnpm publish exited ${pub.code}`); // its output already went to the terminal
 	}
 	console.log(`waiting for npm to release ${name}@${version}…`);
 	if (!(await npmLive(name, version, 60))) {
-		throw new Error(`npm ${name}@${version} did not publish${pub.code !== 0 ? ` (publish exited ${pub.code})` : ""}; if 2FA is required, rerun with NPM_OTP=<code> nub run release`);
+		throw new Error(`npm ${name}@${version} did not publish${pub.code !== 0 ? ` (publish exited ${pub.code})` : ""}; if 2FA is required, rerun with NPM_OTP=<code> vp run release`);
 	}
 }
 
@@ -123,5 +123,5 @@ if (!wantJsr) {
 	console.log(`jsr ${jsr.name}@${version}: already published, skipping`);
 } else {
 	await $`cp README.md CHANGELOG.md LICENSE packages/dibs/`; // JSR does not run prepack
-	await $`nub dlx jsr publish ${jsrToken ? ["--token", jsrToken] : []}`.cwd("packages/dibs");
+	await $`vp dlx jsr publish ${jsrToken ? ["--token", jsrToken] : []}`.cwd("packages/dibs");
 }

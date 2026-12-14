@@ -17,7 +17,7 @@ Restart Cursor, then look for `dibs` under Customize -> Skills. You can also run
 To install from a local checkout instead:
 
 ```sh
-nub run build:agent cursor
+vp run build:agent cursor
 mkdir -p .cursor/skills && cp -R /path/to/dibs/dist/cursor/skills/dibs .cursor/skills/
 ```
 

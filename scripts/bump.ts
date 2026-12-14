@@ -1,5 +1,5 @@
 // Bump all packages in lockstep, update CHANGELOG.md for stable releases, tag the repo vX.Y.Z, push, and publish.
-// "dev" cuts a prerelease for testing. Pass --no-publish to leave publishing to CI or `nub run release`.
+// "dev" cuts a prerelease for testing. Pass --no-publish to leave publishing to CI or `vp run release`.
 import $ from "dax";
 import { readFile, writeFile } from "node:fs/promises";
 import { prepareChangelog } from "./changelog.ts";
@@ -19,7 +19,7 @@ const dryRun = args.includes("--dry-run");
 const noPublish = args.includes("--no-publish");
 const inc = args.find((a) => !a.startsWith("-"));
 if (!inc || !["patch", "minor", "major", "dev"].includes(inc) && !isVersionString(inc)) {
-	throw new Error("usage: nub run bump <patch|minor|major|dev|x.y.z> [--dry-run] [--no-publish]");
+	throw new Error("usage: vp run bump <patch|minor|major|dev|x.y.z> [--dry-run] [--no-publish]");
 }
 if ((await $`git status --porcelain`.text()).trim()) throw new Error("commit or stash your changes first");
 
@@ -28,7 +28,7 @@ const version = nextVersion(current, inc);
 const stable = isStableVersion(version);
 const distTag = npmDistTag(version);
 const branch = (await $`git branch --show-current`.text()).trim();
-if (stable && branch !== "main") throw new Error("stable releases come from main; use `nub run bump dev` to test from a branch");
+if (stable && branch !== "main") throw new Error("stable releases come from main; use `vp run bump dev` to test from a branch");
 await $`git fetch origin --tags`;
 if (stable) {
 	await $`git fetch origin main`;
@@ -48,12 +48,12 @@ if (dryRun) {
 	else if (stable) console.log(`CHANGELOG.md: already has ## ${version}`);
 	else console.log("CHANGELOG.md: unchanged for prerelease");
 	console.log(`would commit, tag v${version}, and push atomically`);
-	console.log(noPublish ? "would skip publish (--no-publish)" : "would run: nub scripts/release.ts --jsr");
+	console.log(noPublish ? "would skip publish (--no-publish)" : "would run: node scripts/release.ts --jsr");
 	process.exit(0);
 }
 
-await $`nub run check`;
-await $`nub run build`;
+await $`vp run check`;
+await $`vp run build`;
 for (const f of files) {
 	const json = JSON.parse(await readFile(f, "utf8"));
 	json.version = version;
@@ -71,9 +71,9 @@ await $`git tag -a v${version} -m v${version}`;
 await $`git push --atomic origin HEAD ${`refs/tags/v${version}`}`;
 
 if (noPublish) {
-	console.log(`Tagged v${version} and pushed. Publish with CI on the tag, or run: nub run release --jsr`);
+	console.log(`Tagged v${version} and pushed. Publish with CI on the tag, or run: vp run release --jsr`);
 	process.exit(0);
 }
 
 // --jsr reads the JSR token from the Keychain when JSR_TOKEN is unset (macOS)
-await $`nub scripts/release.ts --jsr`;
+await $`node scripts/release.ts --jsr`;

@@ -29,7 +29,7 @@ export function isDibsMcpCommand(command: unknown): boolean {
 	const bin = basename(command[0]).replace(/\.(?:cmd|exe)$/i, "").toLowerCase();
 	const rest = command.slice(1);
 	if (bin === "dibs") return rest.length === 1 && rest[0] === "mcp";
-	if (["npx", "bunx", "pnpx", "nubx"].includes(bin)) {
+	if (["npx", "bunx", "pnpx", "vpx"].includes(bin)) {
 		const args = rest.filter((x) => x !== "-y" && x !== "--yes" && x !== "--");
 		return args.length === 2 && /^@dibs\.ai\/dibs(?:@[^\s]+)?$/.test(args[0]) && args[1] === "mcp";
 	}

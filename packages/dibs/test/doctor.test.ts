@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ beforeEach(() => {
  mkdirSync(ctx.cwd);
 });
 afterEach(() => vi.unstubAllEnvs());
-const run = (...args: string[]) => spawnSync("nub", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd: ctx.cwd, env: process.env, encoding: "utf8" });
+const run = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd: ctx.cwd, env: process.env, encoding: "utf8" });
 test("absent storage remains absent, without a fabricated persisted ID or exec", () => {
  const before = readdirSync(ctx.cwd);
  const r = doctor(ctx);

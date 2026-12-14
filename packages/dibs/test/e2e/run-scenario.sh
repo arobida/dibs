@@ -28,8 +28,8 @@ setup)
   zsh ${0:A:h}/claude-trust.sh add $ROOT
   if [[ ${DIBS_VERSION:?set DIBS_VERSION (or local)} == local ]]; then
     # Build and pack this checkout; packing rewrites workspace:* so Pi gets the local core, not the registry one.
-    repo=${0:A:h:h:h:h:h}; (cd $repo && nub run build >/dev/null)
-    for d in packages/dibs plugins/pi; do (cd $repo/$d && nub pack --pack-destination $ROOT/tgz >/dev/null); done
+    repo=${0:A:h:h:h:h:h}; (cd $repo && vp run build >/dev/null)
+    for d in packages/dibs plugins/pi; do (cd $repo/$d && pnpm pack --pack-destination $ROOT/tgz >/dev/null); done
     (cd $ROOT && npm i --silent --prefix pkg $ROOT/tgz/*.tgz)
   else
     (cd $ROOT && npm i --silent --prefix pkg @dibs.ai/dibs@$DIBS_VERSION @dibs.ai/pi@$DIBS_VERSION)
@@ -37,7 +37,7 @@ setup)
   ln -s $ROOT/pkg/node_modules/.bin/dibs $ROOT/bin/dibs
   # Claude Code plugin (checkout for local, else the release tag + npm skill, as build-agent.ts assembles it), MCP pinned to the CLI under test.
   if [[ $DIBS_VERSION == local ]]; then
-    repo=${0:A:h:h:h:h:h}; (cd $repo && nub run build:agent claude-code >/dev/null) && cp -R $repo/dist/claude-code $ROOT/claude-plugin
+    repo=${0:A:h:h:h:h:h}; (cd $repo && vp run build:agent claude-code >/dev/null) && cp -R $repo/dist/claude-code $ROOT/claude-plugin
   else
     git clone -q --depth 1 --branch v$DIBS_VERSION https://github.com/arobida/dibs.git $ROOT/src 2>/dev/null
     cp -R $ROOT/src/plugins/claude-code $ROOT/claude-plugin && cp -R $ROOT/pkg/node_modules/@dibs.ai/dibs/skills $ROOT/claude-plugin/

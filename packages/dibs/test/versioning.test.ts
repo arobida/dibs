@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { isVersionString, nextVersion, npmDistTag } from "../../../scripts/versioning.ts";
 
 test("nextVersion advances stable and dev channels", () => {

@@ -1,6 +1,6 @@
 # Plan: fix the issues the Rex UI test found
 
-Status: done. Task 5 found no bug: after a mid-session trust, the panel shows and `/todos` switches and collapses it (debug log: `/todos listed`, `command.run` answered, `todo_panel` reply matching the project view). Tasks 1 to 4 shipped, then task 1 was replaced: the panels now use each host's own API instead of a CLI process (see "Panels use host APIs"). `nub run test:ui` passes for Pi, Claude Code and opencode. Revised after an adversarial review by Codex (verdicts below).
+Status: done. Task 5 found no bug: after a mid-session trust, the panel shows and `/todos` switches and collapses it (debug log: `/todos listed`, `command.run` answered, `todo_panel` reply matching the project view). Tasks 1 to 4 shipped, then task 1 was replaced: the panels now use each host's own API instead of a CLI process (see "Panels use host APIs"). `vp run test:ui` passes for Pi, Claude Code and opencode. Revised after an adversarial review by Codex (verdicts below).
 
 ## Findings
 
@@ -38,10 +38,10 @@ This removes `userPath`, the npx fallback and the launcher choice, so findings 1
 
 | # | Finding | Task | Files | Model | Done when |
 |---|---|---|---|---|---|
-| 1 | 1, 2, 3 | Per the first two decisions. One comment line: without `+m`, interactive zsh takes the terminal's foreground group and Claude Code exits. | `agents/claude-code/hooks/register.tsx` | Haiku | `nub run build:agent claude-code && rex do test/e2e/panel.lua agent=claude` prints `ok claude`; the lead repeats the `SHELL` matrix (zsh, bash, dash, fish) and each shows the panel. |
-| 2 | 5, 6 | Opencode `live = true`; PATH from `os.getenv("PATH")`, delete `user_path` and its comment; shim log and the empty-log check; a `mkdir` lock on `~/.cache/dibs-ui/claude.lock`, released on every exit path, so two runs cannot delete each other's folder. | `test/e2e/panel.lua` | Haiku | `nub run test:ui` prints `ok` for all three. A second run started during the first fails fast with a lock message. |
+| 1 | 1, 2, 3 | Per the first two decisions. One comment line: without `+m`, interactive zsh takes the terminal's foreground group and Claude Code exits. | `agents/claude-code/hooks/register.tsx` | Haiku | `vp run build:agent claude-code && rex do test/e2e/panel.lua agent=claude` prints `ok claude`; the lead repeats the `SHELL` matrix (zsh, bash, dash, fish) and each shows the panel. |
+| 2 | 5, 6 | Opencode `live = true`; PATH from `os.getenv("PATH")`, delete `user_path` and its comment; shim log and the empty-log check; a `mkdir` lock on `~/.cache/dibs-ui/claude.lock`, released on every exit path, so two runs cannot delete each other's folder. | `test/e2e/panel.lua` | Haiku | `vp run test:ui` prints `ok` for all three. A second run started during the first fails fast with a lock message. |
 | 3 | 4 | README task panel section: the `cli.json` entry is the `agents/opencode` directory; remove the file-path example and the "if the file path is rejected" fallback; keep the peer install step; name opencode 2.3.2 as tested. | `agents/opencode/README.md` | Haiku | Lead review; the entry matches `test/e2e/panel.lua`. |
-| 4 | docs | CONTRIBUTING: a "UI tests" section: `nub run test:ui`, needs Rex and signed-in `pi`, `claude`, `opencode`; trust `~/.cache/dibs-ui/claude` once. CHANGELOG: the Claude Code startup fix. | `CONTRIBUTING.md`, `CHANGELOG.md` | Haiku | Lead review against the technical-writing skill. |
+| 4 | docs | CONTRIBUTING: a "UI tests" section: `vp run test:ui`, needs Rex and signed-in `pi`, `claude`, `opencode`; trust `~/.cache/dibs-ui/claude` once. CHANGELOG: the Claude Code startup fix. | `CONTRIBUTING.md`, `CHANGELOG.md` | Haiku | Lead review against the technical-writing skill. |
 | 5 | 7 | User check: `mkdir /tmp/dibs-trust-check && cd /tmp/dibs-trust-check && claude --plugin-dir <repo>/dist/claude-code`, accept trust, wait 10 s, run `/todos project` and `/todos toggle`. Code change only if something is missing. | `agents/claude-code/hooks/register.tsx` (only if needed) | Haiku | The panel shows within 5 s of accepting trust, and `/todos` switches and collapses it. |
 
 ## Order

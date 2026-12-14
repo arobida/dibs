@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { commandHelp, commands, rootHelp } from "../src/cli/help.ts";
 
 test("root and command help lines fit in 100 columns", () => {

@@ -15,7 +15,7 @@ If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs s
 To install from a local checkout instead:
 
 ```sh
-nub run build:agent codex
+vp run build:agent codex
 mkdir -p ~/.agents/skills
 cp -R dist/codex/skills/dibs ~/.agents/skills/   # or: ln -s "$PWD/dist/codex/skills/dibs" ~/.agents/skills/dibs
 ```

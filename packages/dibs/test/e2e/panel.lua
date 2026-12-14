@@ -1,5 +1,5 @@
 -- UI tests for the dibs task panels: drives real agent TUIs in tabs of the caller's Rex session.
--- Usage: nub run test:ui   (builds first), or: rex do packages/dibs/test/e2e/panel.lua [agent=pi|claude|opencode]
+-- Usage: vp run test:ui   (builds first), or: rex do packages/dibs/test/e2e/panel.lua [agent=pi|claude|opencode]
 -- Needs Rex and the agent CLIs on PATH.
 -- No prompts are sent, so no model tokens are spent; only the panel UI is exercised.
 -- Claude's panel reads tasks through the plugin's MCP server; the other panels read this checkout's core directly.

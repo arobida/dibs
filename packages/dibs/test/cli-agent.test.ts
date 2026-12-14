@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,11 +7,11 @@ import { join } from "node:path";
 const cli = join(import.meta.dirname, "../src/cli/index.ts");
 const home = mkdtempSync(join(tmpdir(), "dibs-agent-home-"));
 const run = (cwd: string, ...args: string[]) => {
-	const p = spawnSync("nub", [cli, ...args], { cwd, env: { ...process.env, DIBS_HOME: home, DIBS_SESSION: "cli-agent", DIBS_TRUST: "1", DIBS_SCOPE: "project" }, input: args.includes("--stdin") ? undefined : undefined });
+	const p = spawnSync("node", [cli, ...args], { cwd, env: { ...process.env, DIBS_HOME: home, DIBS_SESSION: "cli-agent", DIBS_TRUST: "1", DIBS_SCOPE: "project" }, input: args.includes("--stdin") ? undefined : undefined });
 	return { out: String(p.stdout), err: String(p.stderr), code: p.status };
 };
 const runIn = (cwd: string, opts: { input?: string }, ...args: string[]) => {
-	const p = spawnSync("nub", [cli, ...args], { cwd, env: { ...process.env, DIBS_HOME: home, DIBS_SESSION: "cli-agent", DIBS_TRUST: "1", DIBS_SCOPE: "project" }, input: opts.input });
+	const p = spawnSync("node", [cli, ...args], { cwd, env: { ...process.env, DIBS_HOME: home, DIBS_SESSION: "cli-agent", DIBS_TRUST: "1", DIBS_SCOPE: "project" }, input: opts.input });
 	return { out: String(p.stdout), err: String(p.stderr), code: p.status };
 };
 

@@ -41,15 +41,18 @@ jobs:
           fetch-depth: 0
           ref: refs/tags/${{ steps.tag.outputs.name }}
 
-      - uses: nubjs/setup-nub@v0
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: '26'
+          cache: true
 
-      - run: nub install
+      - run: vp install
 
       - name: Check and build
         run: |
-          nub run check
-          nub run build
-          nub run --cwd packages/dibs pack:check
+          vp run check
+          vp run build
+          pnpm --dir packages/dibs run pack:check
 
       - name: Confirm tag matches package version
         run: |
@@ -79,20 +82,20 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
-            nub scripts/release.ts --dry-run --jsr
+            node scripts/release.ts --dry-run --jsr
             exit 0
           fi
           if [ -z "$JSR_TOKEN" ]; then
             echo "JSR_TOKEN secret is required for CI publishes (Keychain lookup is macOS-only)."
             exit 1
           fi
-          nub scripts/release.ts --jsr
+          node scripts/release.ts --jsr
 
       - name: Build Claude Code plugin artifact
         id: claude_artifact
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
         run: |
-          nub run build:agent claude-code
+          vp run build:agent claude-code
           version=$(node -p "require('./packages/dibs/package.json').version")
           mkdir -p dist/artifacts
           archive="dist/artifacts/dibs-claude-code-${version}.tar.gz"

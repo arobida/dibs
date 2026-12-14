@@ -159,7 +159,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
 	const dryRun = args.includes("--dry-run");
 	const version = args.find((a) => !a.startsWith("-"));
 	if (!version || !/^\d+\.\d+\.\d+(?:-dev\.\d+)?$/.test(version)) {
-		throw new Error("usage: nub run changelog <x.y.z> [--dry-run]");
+		throw new Error("usage: vp run changelog <x.y.z> [--dry-run]");
 	}
 	if (!isStableVersion(version)) {
 		console.log(`Skipping CHANGELOG.md update for prerelease ${version}`);

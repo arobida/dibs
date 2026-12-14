@@ -16,7 +16,7 @@
 - `dibs task <list|ready|create|start|complete|edit|wait>` aliases the flat task verbs.
 - `dibs --help` lists commands on one screen; `dibs <command> --help` shows that command's options and examples. Unknown commands and flags fail with a pointer to the help.
 - The Things `config.json` schema says the token is entered at the hidden `dibs init --connect` prompt or set with `DIBS_THINGS_TOKEN`; it no longer names the removed `/todos connect things` command.
-- `nub run release` reads the npm and JSR tokens from the macOS Keychain (`npm-token`, `jsr-token`); a `jsr-token` entry also publishes core to JSR without `--jsr`.
+- `vp run release` reads the npm and JSR tokens from the macOS Keychain (`npm-token`, `jsr-token`); a `jsr-token` entry also publishes core to JSR without `--jsr`.
 - Prereleases publish as `X.Y.Z-dev.N` under the npm `dev` dist-tag: `npm install @dibs.ai/dibs@dev`. `latest` stays on stable releases.
 - Breaking: `complete` refuses a task while any of its blockers is open, as `start` already did; the creator's `--force` overrides. The blocked error names `todo_wait` / `dibs wait` with the blocker ids, and the dibs skill tells a blocked agent to wait and retry instead of stopping.
 - `created_by` and `completed_by` name the host agent (`claude-code`, `codex`, `pi`) when `DIBS_AGENT` is unset. The Claude Code plugin and `dibs setup` for Codex, Cursor and opencode set `DIBS_AGENT` in the MCP server's environment; existing MCP entries are not rewritten.
@@ -44,7 +44,7 @@
 
 - opencode README: `cli.json` points at the `agents/opencode` directory; opencode 2.3.2 ignores a path to `plugin/tui.tsx`.
 
-- `nub run test:ui`: a Rex-driven UI test for the Pi, Claude Code and opencode task panels.
+- `vp run test:ui`: a Rex-driven UI test for the Pi, Claude Code and opencode task panels.
 
 - Find the project from any subfolder: the CLI walks up to the nearest folder with `.dibs/`, `.agents/dibs/` or `.pi-do/`, never the home folder or `~/.dibs`.
 
@@ -86,7 +86,6 @@
 
 - Agent integrations and MCP configs call `npx -y @dibs.ai/dibs` instead of `bunx @dibs.ai/dibs`.
 
-- Contributors use Nub: `nub install`, `nub run test`, and `nub.lock` replaces `bun.lock`.
 
 - Add `dibs mcp`: an MCP server over stdio (`src/cli/mcp.ts`) with six tools, `todo_list`, `todo_create`, `todo_edit`, `todo_status`, `todo_link` and `todo_resolve`. The Claude Code plugin registers it; the Codex, opencode and Cursor READMEs show the config.
 

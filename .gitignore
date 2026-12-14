@@ -10,3 +10,4 @@ plugins/pi/skills/
 plugins/pi/CHANGELOG.md
 plugins/pi/LICENSE
 .tmp/
+.vitest/

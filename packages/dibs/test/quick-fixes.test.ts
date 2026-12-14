@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import { runFile } from "../src/core/tasks.ts";
 const cli = join(import.meta.dirname, "../lib/cli/index.js");
 const home = mkdtempSync(join(tmpdir(), "dibs-quick-home-"));
 const run = (cwd: string, env: Record<string, string>, ...args: string[]) => {
-	const p = spawnSync("nub", [cli, ...args], { cwd, env: { ...process.env, DIBS_HOME: home, DIBS_SESSION: "quick", DIBS_TRUST: "1", DIBS_SCOPE: "project", ...env } });
+	const p = spawnSync("node", [cli, ...args], { cwd, env: { ...process.env, DIBS_HOME: home, DIBS_SESSION: "quick", DIBS_TRUST: "1", DIBS_SCOPE: "project", ...env } });
 	return { out: String(p.stdout), err: String(p.stderr), code: p.status };
 };
 

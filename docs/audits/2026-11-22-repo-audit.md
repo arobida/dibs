@@ -4,7 +4,7 @@
 
 **Load assumed:** one person on one machine, with two to five agent processes (Pi, Claude Code, Codex, a CLI) working on the same project store at the same time. Not a server, no network users.
 
-**How this was checked:** every file in `src/`, `agents/`, `scripts/` and `test/` was read in full. `nub run test` passes (63 tests, 1 skipped) and `tsc` is clean. A second, adversarial review (Codex) tried to refute each finding and hunt for missed ones; every claim it made was checked again before it went in. Findings marked **verified** were reproduced against the built `lib/` in a scratch folder; **traced** means read from the code but not run.
+**How this was checked:** every file in `src/`, `agents/`, `scripts/` and `test/` was read in full. `vp run test` passes (63 tests, 1 skipped) and `tsc` is clean. A second, adversarial review (Codex) tried to refute each finding and hunt for missed ones; every claim it made was checked again before it went in. Findings marked **verified** were reproduced against the built `lib/` in a scratch folder; **traced** means read from the code but not run.
 
 ## Must fix
 

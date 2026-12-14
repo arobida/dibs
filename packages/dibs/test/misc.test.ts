@@ -1,4 +1,4 @@
-import { expect, vi, test } from "vitest";
+import { expect, vi, test } from "vite-plus/test";
 import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

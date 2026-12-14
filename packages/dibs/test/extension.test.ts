@@ -1,4 +1,4 @@
-import { expect, vi, test } from "vitest";
+import { expect, vi, test } from "vite-plus/test";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync as rfs } from "node:fs";
 
@@ -432,7 +432,7 @@ test("Pi and CLI writing the same store concurrently lose no tasks", async () =>
   let tool: any;
   extension({ registerTool: (t: any) => tool = shimTool(t), registerCommand() {}, registerShortcut() {}, on() {}, appendEntry() {}, exec: async () => ({ code: 1, stdout: "", stderr: "" }) } as any);
   const ctx = { cwd: dir, hasUI: false, isProjectTrusted: () => true, ui: { notify() {} }, sessionManager: { getSessionId: () => "race" } };
-  const cli = Array.from({ length: 10 }, (_, i) => new Promise<number | null>((r) => spawn("nub", [join(import.meta.dirname, "../src/cli/index.ts"), "create", `cli${i}`], { cwd: dir, env: { ...process.env, DIBS_TRUST: "1" } }).on("close", r)));
+  const cli = Array.from({ length: 10 }, (_, i) => new Promise<number | null>((r) => spawn("node", [join(import.meta.dirname, "../src/cli/index.ts"), "create", `cli${i}`], { cwd: dir, env: { ...process.env, DIBS_TRUST: "1" } }).on("close", r)));
   const pi = Array.from({ length: 10 }, (_, i) => tool.execute("c", { action: "create", name: `pi${i}` }, undefined, undefined, ctx));
   expect(await Promise.all(cli)).toEqual(Array(10).fill(0));
   await Promise.all(pi);

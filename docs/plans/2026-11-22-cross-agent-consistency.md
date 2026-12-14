@@ -101,7 +101,7 @@ Retain the CLI fallback for compatibility, with guidance that agents sharing `DI
 
 ## Review gate and exclusions
 
-After every implementation task, run `nub run build` before `nub run test`, because Pi and CLI tests can consume built core files. The lead reviews each worker's exact paths and boundary evidence before continuing.
+After every implementation task, run `vp run build` before `vp run test`, because Pi and CLI tests can consume built core files. The lead reviews each worker's exact paths and boundary evidence before continuing.
 
 Final acceptance requires the cross-surface workflow, two-session contention, nested-root selection, sync idempotency, local-edit preservation, and doctor no-write tests. Review warnings separately from operation failures.
 

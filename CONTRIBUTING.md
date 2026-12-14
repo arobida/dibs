@@ -4,8 +4,8 @@ Issues and pull requests are welcome. Keep changes small and covered by tests.
 
 ## Tech stack
 
-- TypeScript (ESM). Pi loads `plugins/pi/index.ts` directly, and that file imports core from `packages/dibs/lib/`, which `nub run build` writes.
-- Node 20+ at runtime (repo development uses `.node-version` with [Nub](https://nubjs.com/docs) for tests and packaging).
+- TypeScript (ESM). Pi loads `plugins/pi/index.ts` directly, and that file imports core from `packages/dibs/lib/`, which `vp run build` writes.
+- Node 20+ at runtime (repo development uses `.node-version` with [Vite+](https://viteplus.dev) (`vp`) for tests and packaging).
 - Peer dependencies: `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, `typebox`.
 
 ## Project structure
@@ -41,28 +41,28 @@ CHANGELOG.md            Release notes
 
 ## Local development
 
-Install Nub with `npm install -g @nubjs/nub` (see https://nubjs.com/docs), then:
+Install Vite+ (`vp`, see https://viteplus.dev), then:
 
 ```sh
-nub install
-nub run test
-nub run --cwd packages/dibs pack:check
+vp install
+vp run test
+pnpm --dir packages/dibs run pack:check
 pi install "$PWD/plugins/pi"
 ```
 
-`nub install` builds `packages/dibs/lib/` through the `prepare` script. Run `nub run build` after editing `packages/dibs/src/`.
+`vp install` builds `packages/dibs/lib/` through the `prepare` script. Run `vp run build` after editing `packages/dibs/src/`.
 
 Run `/reload` in Pi after source changes. Pi loads `plugins/pi/index.ts` directly. Install this package once, and remove any standalone `dex-panel.ts` copy first.
 
-Generate a codebase summary for agents with `nubx repomix --ignore "node_modules/**,nub.lock"` (repomix is not installed globally). Delete `repomix-output.xml` when done.
+Generate a codebase summary for agents with `vp dlx repomix --ignore "node_modules/**"` (repomix is not installed globally). Delete `repomix-output.xml` when done.
 
 The package is MIT licensed (see `LICENSE`), and contributions fall under the same license.
 
 ## UI tests
 
-`nub run test:ui` builds the core and the Claude Code plugin, then runs `packages/dibs/test/e2e/panel.lua` with `rex do`. The script opens a throwaway Rex session. For Pi, Claude Code and opencode, it starts the agent with this checkout's plugin, checks that the task panel shows, switches to the project view, and checks that a task added from the CLI appears. The test sends no prompts, so it uses no model tokens.
+`vp run test:ui` builds the core and the Claude Code plugin, then runs `packages/dibs/test/e2e/panel.lua` with `rex do`. The script opens a throwaway Rex session. For Pi, Claude Code and opencode, it starts the agent with this checkout's plugin, checks that the task panel shows, switches to the project view, and checks that a task added from the CLI appears. The test sends no prompts, so it uses no model tokens.
 
-`nub run test:ui` is not part of `nub run test`. It needs:
+`vp run test:ui` is not part of `vp run test`. It needs:
 
 - Rex. Run the test from a Rex terminal.
 - `pi`, `claude` and `opencode` on `PATH`, each signed in.
@@ -88,10 +88,10 @@ Repository secrets `NPM_TOKEN` and `JSR_TOKEN` enable the tag-triggered [`.githu
 Cut a prerelease from any branch with a clean tree:
 
 ```sh
-nub run bump dev --dry-run              # preview next X.Y.Z-dev.N
-nub run bump dev --no-publish           # bump, tag, push; CI publishes
+vp run bump dev --dry-run              # preview next X.Y.Z-dev.N
+vp run bump dev --no-publish           # bump, tag, push; CI publishes
 # or publish from this machine:
-nub login && nub run bump dev
+npm login && vp run bump dev
 ```
 
 Install with `npm install @dibs.ai/dibs@dev` (same for `@dibs.ai/pi` and `@dibs.ai/opencode`). A `dev` release never moves `latest`. JSR has no dist-tags; core prereleases publish to JSR but do not satisfy an unpinned import.
@@ -101,24 +101,24 @@ Install with `npm install @dibs.ai/dibs@dev` (same for `@dibs.ai/pi` and `@dibs.
 Stable bumps require `main`, synced with `origin/main`, and a clean tree:
 
 ```sh
-nub run bump patch --dry-run            # or minor|major|x.y.z
-nub run bump patch --no-publish         # bump, changelog, tag, push; CI publishes
+vp run bump patch --dry-run            # or minor|major|x.y.z
+vp run bump patch --no-publish         # bump, changelog, tag, push; CI publishes
 # or publish from this machine:
-nub login && nub run bump patch
+npm login && vp run bump patch
 ```
 
-On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHANGELOG.md`: it promotes a non-empty `## Unreleased` section to `## <version>`, leaves an existing `## <version>` section unchanged, or generates a `## <version>` section from non-release commits since the previous stable `vX.Y.Z` tag. Prerelease `dev` bumps leave `CHANGELOG.md` unchanged. Preview with `nub run changelog <x.y.z> --dry-run`.
+On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHANGELOG.md`: it promotes a non-empty `## Unreleased` section to `## <version>`, leaves an existing `## <version>` section unchanged, or generates a `## <version>` section from non-release commits since the previous stable `vX.Y.Z` tag. Prerelease `dev` bumps leave `CHANGELOG.md` unchanged. Preview with `vp run changelog <x.y.z> --dry-run`.
 
 ### What bump and release do
 
 [`scripts/bump.ts`](scripts/bump.ts) runs type checks, tests and build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`) along with any `CHANGELOG.md` update, commits, tags `v<version>`, and atomically pushes the commit and tag. Without `--no-publish` it then runs [`scripts/release.ts`](scripts/release.ts). With `--no-publish`, the `release` workflow publishes when the tag lands (and creates a GitHub Release for stable tags).
 
-`nub run release` reads `npm-token` and `jsr-token` from the macOS Keychain into `NPM_TOKEN` and `JSR_TOKEN`, then publishes core first and the agent packages after it. Core also goes to JSR when `--jsr` is set or `JSR_TOKEN` is non-empty, so a `jsr-token` entry makes `nub run release` publish to JSR without `--jsr`. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`. A stable tag must be reachable from `origin/main` (retries stay valid after later main commits). It skips registry versions already live. Preview with `nub run release:check` (or `nub run release --dry-run`). A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command. Manual workflow dispatch on `release.yml` can republish an existing tag or run a dry-run.
+`vp run release` reads `npm-token` and `jsr-token` from the macOS Keychain into `NPM_TOKEN` and `JSR_TOKEN`, then publishes core first and the agent packages after it. Core also goes to JSR when `--jsr` is set or `JSR_TOKEN` is non-empty, so a `jsr-token` entry makes `vp run release` publish to JSR without `--jsr`. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`. A stable tag must be reachable from `origin/main` (retries stay valid after later main commits). It skips registry versions already live. Preview with `vp run release:check` (or `vp run release --dry-run`). A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command. Manual workflow dispatch on `release.yml` can republish an existing tag or run a dry-run.
 
 ### Credentials
 
-- Local npm on macOS: `security add-generic-password -U -a "$USER" -s npm-token -w`. `nub run release` passes it as `NPM_TOKEN`, and `scripts/release.ts` then uses a temporary `.npmrc` that overrides `~/.npmrc`. Without `NPM_TOKEN`, npm uses `~/.npmrc`, so `nub login` works. Pass `NPM_OTP` when 2FA blocks a publish.
-- Local JSR on macOS: `security add-generic-password -U -a "$USER" -s jsr-token -w`. `nub run release` sets `JSR_TOKEN` from this entry.
+- Local npm on macOS: `security add-generic-password -U -a "$USER" -s npm-token -w`. `vp run release` passes it as `NPM_TOKEN`, and `scripts/release.ts` then uses a temporary `.npmrc` that overrides `~/.npmrc`. Without `NPM_TOKEN`, npm uses `~/.npmrc`, so `npm login` works. Pass `NPM_OTP` when 2FA blocks a publish.
+- Local JSR on macOS: `security add-generic-password -U -a "$USER" -s jsr-token -w`. `vp run release` sets `JSR_TOKEN` from this entry.
 - If an entry is missing, `security` prints an error and the release continues: npm falls back to `~/.npmrc` and JSR is skipped. With `--jsr` and no `JSR_TOKEN`, the release stops instead.
 - Local JSR on Linux/CI: set `JSR_TOKEN` (Keychain lookup is macOS-only).
 - CI: repository secrets `NPM_TOKEN` and `JSR_TOKEN`.
@@ -132,8 +132,8 @@ On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHAN
 | Core | `@dibs.ai/dibs` (npm + JSR) | yes | yes | `npm i -g @dibs.ai/dibs` or `npx @dibs.ai/dibs@…` |
 | Pi | `@dibs.ai/pi` (npm) | yes | yes | `pi install npm:@dibs.ai/pi` or `dibs setup pi` |
 | OpenCode TUI panel | `@dibs.ai/opencode` (npm) | yes | yes | Add `"plugins": ["@dibs.ai/opencode"]` to `cli.json` ([plugins/opencode/README.md](plugins/opencode/README.md)). `dibs setup opencode` installs skill + MCP only; it does not write `cli.json` |
-| Claude Code | marketplace + `plugins/claude-code` | yes (`plugin.json`, `.claude-plugin/marketplace.json`) | no npm; stable GitHub Releases attach a `dibs-claude-code-<version>.tar.gz` built by `nub run build:agent claude-code` | `/plugin install dibs --marketplace arobida/dibs`, or install from the release tarball / `dist/claude-code` |
-| Codex | `plugins/codex/plugin.json` | yes | no registry publish | `dibs setup codex`, or `nub run build:agent codex` for a local plugin root |
+| Claude Code | marketplace + `plugins/claude-code` | yes (`plugin.json`, `.claude-plugin/marketplace.json`) | no npm; stable GitHub Releases attach a `dibs-claude-code-<version>.tar.gz` built by `vp run build:agent claude-code` | `/plugin install dibs --marketplace arobida/dibs`, or install from the release tarball / `dist/claude-code` |
+| Codex | `plugins/codex/plugin.json` | yes | no registry publish | `dibs setup codex`, or `vp run build:agent codex` for a local plugin root |
 | Cursor | skill + MCP via setup | no | no | `dibs setup cursor` copies the shared skill and MCP config from core |
 
 Configs point `$schema` at `https://raw.githubusercontent.com/arobida/dibs/v<version>/packages/dibs/schema.json` ([`packages/dibs/src/core/store.ts`](packages/dibs/src/core/store.ts)), the release tag, so that URL returns 404 until the tag is pushed.

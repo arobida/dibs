@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,7 +69,7 @@ test("doctor does not exec or create files, including when a package is configur
  expect(exec).not.toHaveBeenCalled(); expect(readdirSync(cwd)).toEqual(entries); expect(readFileSync(path, "utf8")).toBe(before);
 });
 test("CLI validates override before init writes and returns one JSON document with guidance", () => {
- const run = (...args: string[]) => spawnSync("nub", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd, env: { ...process.env, XDG_CACHE_HOME: join(tmpdir(), "dibs-test-cache") }, encoding: "utf8" });
+ const run = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd, env: { ...process.env, XDG_CACHE_HOME: join(tmpdir(), "dibs-test-cache") }, encoding: "utf8" });
  vi.stubEnv("PI_CODING_AGENT", ""); vi.stubEnv("AI_AGENT", ""); vi.stubEnv("CLAUDECODE", ""); vi.stubEnv("CODEX_THREAD_ID", ""); vi.stubEnv("DIBS_AGENT", "");
  const before = readdirSync(cwd);
  expect(run("init", "--install-agent", "--json").status).toBe(1); expect(readdirSync(cwd)).toEqual(before);

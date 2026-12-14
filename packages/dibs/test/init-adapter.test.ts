@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,7 +74,7 @@ test("opting in preserves inherited human filters and other adapters", async () 
 
 test("CLI validates before writes, nonTTY returns guidance, JSON stays JSON and explicit flags work", () => {
 	const cli = join(import.meta.dirname, "../src/cli/index.ts");
-	const run = (...args: string[]) => spawnSync("nub", [cli, "init", ...args], { cwd: ctx.cwd, env: process.env, encoding: "utf8", timeout: 10000 });
+	const run = (...args: string[]) => spawnSync("node", [cli, "init", ...args], { cwd: ctx.cwd, env: process.env, encoding: "utf8", timeout: 10000 });
 	for (const args of [["--adapter=unknown"], ["--from=unknown", "--adapter=things"], ["--from=dex", "--adapter=unknown"]]) {
 		expect(run(...args).status).toBe(1); expect(existsSync(join(ctx.cwd, ".dibs"))).toBe(false);
 	}

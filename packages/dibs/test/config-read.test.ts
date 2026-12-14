@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync, readFileSync, chmodSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { readConfig } from "../src/core/store.ts";
 
 test("readConfig never writes, even to a read-only config.json", () => {

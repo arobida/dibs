@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, test, vi } from "vitest";
+import { beforeEach, afterEach, expect, test, vi } from "vite-plus/test";
 import { mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +55,7 @@ test("Dex reader is read-only and validates batch before merge", async () => {
 test("CLI init flags, subfolders, global durability and explicit files", async () => {
  const { spawnSync } = await import("node:child_process");
  const cli = join(import.meta.dirname, "../src/cli/index.ts"), cwd = dir();
- const run = (at: string, args: string[], env = {}) => spawnSync("nub", [cli, ...args], { cwd: at, env: { ...process.env, ...env }, encoding: "utf8" });
+ const run = (at: string, args: string[], env = {}) => spawnSync("node", [cli, ...args], { cwd: at, env: { ...process.env, ...env }, encoding: "utf8" });
  expect(run(cwd, ["init", "--from=unknown"]).status).toBe(1);
  expect(existsSync(join(cwd, ".dibs"))).toBe(false);
  expect(run(cwd, ["init", "--from", "dex"]).status).toBe(1);

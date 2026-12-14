@@ -17,7 +17,7 @@ To check, start opencode in the project and ask it to load the `dibs` skill, or 
 To install the skill from a local checkout instead:
 
 ```sh
-nub run build:agent opencode        # writes dist/opencode/skills/dibs/SKILL.md
+vp run build:agent opencode        # writes dist/opencode/skills/dibs/SKILL.md
 
 # project-local
 mkdir -p .opencode/skills && cp -R dist/opencode/skills/dibs .opencode/skills/
@@ -50,6 +50,6 @@ The panel is a TUI-only plugin, so add the published package to `cli.json` (docs
 { "plugins": ["@dibs.ai/opencode"] }
 ```
 
-For local development from a checkout, point `cli.json` at the directory instead (`"/absolute/path/to/dibs/plugins/opencode"`). opencode 2.3.2 loads the directory entry (its `package.json` exports `./tui`) and ignores a path to `plugin/tui.tsx`. From a checkout, run `nub install` at the repo root, which links the `@dibs.ai/dibs` dependency, then install the peers if your host does not supply them: `cd plugins/opencode && nub add @opencode/plugin @opentui/core @opentui/solid solid-js`.
+For local development from a checkout, point `cli.json` at the directory instead (`"/absolute/path/to/dibs/plugins/opencode"`). opencode 2.3.2 loads the directory entry (its `package.json` exports `./tui`) and ignores a path to `plugin/tui.tsx`. From a checkout, run `vp install` at the repo root, which links the `@dibs.ai/dibs` dependency, then install the peers if your host does not supply them: `cd plugins/opencode && vp add @opencode/plugin @opentui/core @opentui/solid solid-js`.
 
-Keys: `ctrl+shift+v` cycles the view, `ctrl+shift+t` collapses (also `/tasks-view`, `/tasks-toggle`, and the command palette). The panel also refreshes after any event mentioning a `todo_*` tool. It reads the store in-process with the dibs core (`@dibs.ai/dibs`, a dependency in `plugins/opencode/package.json`), using the same trust rules as the CLI: `DIBS_TRUST=1` or a folder with `.dibs/`. It does not run `dibs` or `npx`. `nub run test:ui` checks the panel, `/tasks-view` and the refresh on opencode 2.3.2; the `ctrl+shift` keys are not tested.
+Keys: `ctrl+shift+v` cycles the view, `ctrl+shift+t` collapses (also `/tasks-view`, `/tasks-toggle`, and the command palette). The panel also refreshes after any event mentioning a `todo_*` tool. It reads the store in-process with the dibs core (`@dibs.ai/dibs`, a dependency in `plugins/opencode/package.json`), using the same trust rules as the CLI: `DIBS_TRUST=1` or a folder with `.dibs/`. It does not run `dibs` or `npx`. `vp run test:ui` checks the panel, `/tasks-view` and the refresh on opencode 2.3.2; the `ctrl+shift` keys are not tested.

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ mkdirSync(join(cwd, ".dibs"));
 const run = (agent: string, ...args: string[]) => {
 	const env = { ...process.env, DIBS_HOME: home, DIBS_TRUST: "1", DIBS_SCOPE: "project", DIBS_AGENT: agent } as Record<string, string | undefined>;
 	delete env.DIBS_SESSION;
-	const p = spawnSync("nub", [cli, ...args], { cwd, env });
+	const p = spawnSync("node", [cli, ...args], { cwd, env });
 	return { out: String(p.stdout), err: String(p.stderr), code: p.status };
 };
 const idOf = (name: string) => JSON.parse(run("codex", "list", "--json").out).find((t: any) => t.name === name).id;

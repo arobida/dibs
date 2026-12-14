@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-- `nub run test test/cli.test.ts` runs one test file (paths are relative to `packages/dibs`, since the script `cd`s there); add `-t "<name>"` for one test.
-- `nub run build` rebuilds `packages/dibs/lib/` from `src/`. Pi and the opencode panel load core from `lib/`, not `src/`.
-- `nub run build:agent <claude-code|codex|...>` assembles `dist/<agent>`: the shared `packages/dibs/skills` plus `plugins/<agent>` on top.
-- `nub run test:ui` drives real agents in Rex; it is not part of `nub run test`. See CONTRIBUTING.md "UI tests" for prerequisites.
-- `nub run bump` and `nub run release` (`release:check` for a dry run) handle versions and publishing; see CONTRIBUTING.md.
+- `vp run test test/cli.test.ts` runs one test file (paths are relative to `packages/dibs`, since the script `cd`s there); add `-t "<name>"` for one test.
+- `vp run build` rebuilds `packages/dibs/lib/` from `src/`. Pi and the opencode panel load core from `lib/`, not `src/`.
+- `vp run build:agent <claude-code|codex|...>` assembles `dist/<agent>`: the shared `packages/dibs/skills` plus `plugins/<agent>` on top.
+- `vp run test:ui` drives real agents in Rex; it is not part of `vp run test`. See CONTRIBUTING.md "UI tests" for prerequisites.
+- `vp run bump` and `vp run release` (`release:check` for a dry run) handle versions and publishing; see CONTRIBUTING.md.
 
 ## Architecture
 
@@ -27,4 +27,4 @@ dibs is one task store shared by several coding agents. Each project has a JSONL
 
 - The version must match in `packages/dibs/package.json`, `plugins/pi` and `plugins/opencode` `package.json`, `packages/dibs/jsr.json`, `plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json` and `.claude-plugin/marketplace.json`; `scripts/release.ts` refuses to publish otherwise.
 - `X.Y.Z-dev.N` publishes to the npm `dev` tag from any branch; a stable version needs a `CHANGELOG.md` section and a tag reachable from `origin/main`.
-- `nub run release` reads `npm-token` and `jsr-token` from the macOS Keychain.
+- `vp run release` reads `npm-token` and `jsr-token` from the macOS Keychain.

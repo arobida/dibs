@@ -1,6 +1,6 @@
 # Plan: fix the 2026-11-22 audit findings
 
-Status: done. Fixes all 20 findings in [the audit](../audits/2026-11-22-repo-audit.md); finding numbers below are the audit's. Follows AGENTS.md: each task goes to a Haiku or Sonnet subagent with low or no thinking. The lead reviews each diff, runs `nub run build && nub run test` after each wave, and commits with `wt step commit` once the user approves.
+Status: done. Fixes all 20 findings in [the audit](../audits/2026-11-22-repo-audit.md); finding numbers below are the audit's. Follows AGENTS.md: each task goes to a Haiku or Sonnet subagent with low or no thinking. The lead reviews each diff, runs `vp run build && vp run test` after each wave, and commits with `wt step commit` once the user approves.
 
 ## Decisions
 
@@ -43,7 +43,7 @@ Files decide the waves: two tasks that edit the same file never run at the same 
 5. **Wave 5:** 11.
 6. **Wave 6:** 13.
 
-After each wave the lead runs `nub run build && nub run test` and `tsc`, and reads every diff before the next wave starts.
+After each wave the lead runs `vp run build && vp run test` and `tsc`, and reads every diff before the next wave starts.
 
 **Final check:** rerun the audit's reproductions (untrusted `create` then `list`, CLI `start` then `ready`, `scope banana`, the sync fakes) against the built `lib/`; all must show the fixed behavior. Then a `ponytail-review` of the branch diff.
 

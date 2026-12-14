@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -88,13 +88,13 @@ test.each(["pi", "claude-code"] as const)("configured %s does not reprompt but e
 });
 test("CLI setup from a nested folder writes host files at the resolved project root",()=> {
  initStore(ctx); const nested=join(ctx.cwd,"nested");mkdirSync(nested);
- const run=spawnSync("nub",[join(import.meta.dirname,"../src/cli/index.ts"),"init","--agent=cursor","--install-agent","--adapter=none","--json"],{cwd:nested,env:process.env,encoding:"utf8",timeout:10000});
+ const run=spawnSync("node",[join(import.meta.dirname,"../src/cli/index.ts"),"init","--agent=cursor","--install-agent","--adapter=none","--json"],{cwd:nested,env:process.env,encoding:"utf8",timeout:10000});
  expect(run.status).toBe(0);expect(JSON.parse(run.stdout).agentSetup.status).toBe("configured");
  expect(existsSync(join(ctx.cwd,".cursor/mcp.json"))).toBe(true);expect(existsSync(join(nested,".cursor"))).toBe(false);
  expect(JSON.parse(run.stdout).doctor.checks).toContainEqual(expect.objectContaining({name:"agent-config",status:"pass"}));
 });
 test("CLI supports --version, -h, init -y, and setup [--list | <agent>]", () => {
- const cli = (...args: string[]) => spawnSync("nub", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd: ctx.cwd, env: { ...process.env, XDG_CACHE_HOME: join(tmpdir(), "dibs-test-cache") }, encoding: "utf8", timeout: 10000 });
+ const cli = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd: ctx.cwd, env: { ...process.env, XDG_CACHE_HOME: join(tmpdir(), "dibs-test-cache") }, encoding: "utf8", timeout: 10000 });
  const pkgVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
  expect(cli("--version").stdout.trim()).toBe(pkgVersion);
  expect(cli("-v").stdout.trim()).toBe(pkgVersion);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 test("demo creates four tasks, plan.md links, the guide and the prompts", async () => {
 	const r = await demo({ agents: 3 }), { A, B, C, P } = r.ids;
-	const tasks = JSON.parse(spawnSync("nub", [cli, "list", "--json"], { cwd: r.dir, encoding: "utf8", env: process.env }).stdout);
+	const tasks = JSON.parse(spawnSync("node", [cli, "list", "--json"], { cwd: r.dir, encoding: "utf8", env: process.env }).stdout);
 	expect(tasks).toHaveLength(4);
 	const t = (id: string) => tasks.find((x: any) => x.id === id);
 	expect([t(A).parent, t(C).parent, t(B).parent]).toEqual([P, P, P]);
@@ -34,7 +34,7 @@ test("demo accepts a folder whose only entry is an empty .dibs, refuses a non-em
 });
 
 test("cli rejects --agents 2", () => {
-	const p = spawnSync("nub", [cli, "demo", "--agents", "2"], { encoding: "utf8", env: process.env });
+	const p = spawnSync("node", [cli, "demo", "--agents", "2"], { encoding: "utf8", env: process.env });
 	expect(p.status).toBe(1);
 	expect(p.stderr).toContain("--agents");
 });

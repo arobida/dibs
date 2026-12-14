@@ -1,6 +1,6 @@
 # Plan: fix the issues the 0.1.9-dev.3 test run found
 
-Status: tasks 0 to 8 done and the CHANGELOG entry written; the task 9 bench rerun waits on a dev release. Revised after a Codex adversarial review (finding B1). The test run is in `../dibs-dev/results/0.1.9-dev.3/` (run 1: `summary.md`, `cli.md`, `mcp.md`, `ui.md`; run 2: `run2/summary.md`, `run2/ui.md`). Every finding below was re-checked on `main` at `8ca9191` (`nub run build`, then `lib/cli/index.js` in a scratch sandbox with its own `HOME`). Two findings change no dibs code: F0 is already fixed in the test bench, and F10 comes from the MCP SDK. One is working as designed (U9).
+Status: tasks 0 to 8 done and the CHANGELOG entry written; the task 9 bench rerun waits on a dev release. Revised after a Codex adversarial review (finding B1). The test run is in `../dibs-dev/results/0.1.9-dev.3/` (run 1: `summary.md`, `cli.md`, `mcp.md`, `ui.md`; run 2: `run2/summary.md`, `run2/ui.md`). Every finding below was re-checked on `main` at `8ca9191` (`vp run build`, then `lib/cli/index.js` in a scratch sandbox with its own `HOME`). Two findings change no dibs code: F0 is already fixed in the test bench, and F10 comes from the MCP SDK. One is working as designed (U9).
 
 ## Findings
 
@@ -48,20 +48,20 @@ Status: tasks 0 to 8 done and the CHANGELOG entry written; the task 9 bench reru
 
 ## Tasks
 
-Each task is small enough for a Sonnet or Haiku subagent at low effort. Each ends with `nub run test` passing; the reviewer runs the "Done when" check by hand.
+Each task is small enough for a Sonnet or Haiku subagent at low effort. Each ends with `vp run test` passing; the reviewer runs the "Done when" check by hand.
 
 | # | Finding | Task | Files | Model | Done when |
 |---|---|---|---|---|---|
 | 0 | B1 | Make `finish` return `rs collect`'s status after teardown; flag the scenario on a non-zero `finish`, a missing or empty `checks.txt`, or a `^FAIL` line; print `UNSURE` lines at the end. Add `test/e2e/runner-check.sh`, which stubs `rs collect` (an aborted `jq` after one `PASS`, an exit before `tee`, a `FAIL` line, all `PASS`) and asserts the runner flags the first three only. Builds on the uncommitted `run-all.sh` change. | `packages/dibs/test/e2e/run-all.sh`, `packages/dibs/test/e2e/runner-check.sh` | Haiku | `zsh test/e2e/runner-check.sh` exits 0, and exits 1 when the `finish` status check is removed. |
 | 1 | F1, F2 | Extend the blocker check to `complete` (not already completed); reword the blocked error; add tests: complete blocked → error, creator `--force` → ok, re-complete with force → result updated. | `src/core/tasks.ts`, `test/` (cli or tasks test) | Sonnet | The F1 repro exits 1 with the new message. |
-| 2 | F2 | Rewrite SKILL.md line 60 into the two cases; check `plugins/pi/skills` and `dist/` copies come from the build, not hand edits. Load `technical-writing` first. | `packages/dibs/skills/dibs/SKILL.md` | Haiku | Line 56 and the new rule agree; `nub run build:agent claude-code` shows the change. |
+| 2 | F2 | Rewrite SKILL.md line 60 into the two cases; check `plugins/pi/skills` and `dist/` copies come from the build, not hand edits. Load `technical-writing` first. | `packages/dibs/skills/dibs/SKILL.md` | Haiku | Line 56 and the new rule agree; `vp run build:agent claude-code` shows the change. |
 | 3 | F3 | `agentName()` falls back to `detectAgent()`; add `env.DIBS_AGENT` to the Claude Code `.mcp.json` and to the MCP config `init-agent.ts` writes; test both. | `src/core/identity.ts`, `plugins/claude-code/.mcp.json`, `src/core/init-agent.ts`, tests | Sonnet | `CLAUDECODE=1 dibs mcp` creates a task with `created_by:"claude-code"`; `doctor` Identity shows `claude-code`. |
 | 4 | F4, F7, U12 | Top-level `catch`: JSON error shape under `--json`; unknown-flag help pointer; CLI-side "List ids" hints. Tests in `test/cli.test.ts`. | `src/cli/index.ts`, `test/cli.test.ts` | Sonnet | `dibs start nope --json` prints `{"error":"Task not found: nope"}`; `dibs list --bogus` ends with `See: dibs list --help`. |
 | 5 | F5 | `export` output per the decision; test stdout, file and `--json` cases. | `src/cli/index.ts`, `test/cli.test.ts` | Haiku | `dibs export out.txt --json` prints one JSON object with `count`. |
 | 6 | F6 | Add `idempotency_key` and `human` to `todo_create` (zod and typebox), descriptions in `tools.ts`, args in `toolArgs`; MCP test for a repeated key. | `src/core/tools.ts`, `src/cli/mcp.ts`, `plugins/pi/index.ts`, tests | Sonnet | Two MCP creates with one key return the same id. |
 | 7 | F8, F9 | Prefixed id for the seed task; `demo` accepts an empty `.dibs/`. Update the extension test only if it asserts the id. | `src/core/store.ts`, `src/core/tasks.ts`, `src/core/demo.ts`, tests | Haiku | `mkdir -p p/.dibs; cd p; dibs list` shows `p-xxxxxx Hello World`; demo F9 repro exits 0. |
 | 8 | U2, U4, U6, U7 | Panel text truncation; help lines at 100 columns; `ask()` without escapes under `NO_COLOR`; doctor config paths once. | `src/core/panel.ts`, `src/cli/index.ts`, `src/cli/help.ts`, `src/core/util.ts`, `src/core/init-agent.ts`, `src/core/doctor.ts` | Haiku | `COLUMNS=40 dibs panel project` max width 40; no help line over 100; doctor config check lists 2 paths. |
-| 9 | all | `nub run build`, `nub run check`; CHANGELOG entry under the next version (load `technical-writing`); rerun the bench's S2 (standard prompt) and S1 store check against a dev build. | `CHANGELOG.md` | Opus (review) | S2 passes without the extra prompt sentence; S1 store shows `completed_by:"claude-code"`. |
+| 9 | all | `vp run build`, `vp run check`; CHANGELOG entry under the next version (load `technical-writing`); rerun the bench's S2 (standard prompt) and S1 store check against a dev build. | `CHANGELOG.md` | Opus (review) | S2 passes without the extra prompt sentence; S1 store shows `completed_by:"claude-code"`. |
 
 Tasks 1 to 8 touch separate code except 4 and 5 (both in `index.ts`): run those two in sequence. Task 0 must land before task 9, whose scenario reruns rely on the runner's verdict; task 9 runs last.
 
