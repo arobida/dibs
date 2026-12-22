@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Use when writing, restructuring, or revising any technical document - specs, design docs, READMEs, reference documentation, plans, reports - or any prose that must survive being read twice by someone in a hurry. Encodes the house style, the truth and sourcing rules, and the banned-constructions list. Use whenever you produce repository-bound text longer than a paragraph, even if nobody says "document". Foundation for the sibling document-type skills.
+description: Use when writing, restructuring, or revising any technical document - specs, design docs, READMEs, reference documentation, plans, reports - or any prose that must survive being read twice by someone in a hurry. Encodes the house style, the truth and sourcing rules, and the banned-constructions list. Use whenever you produce repository-bound text longer than a paragraph, even if nobody says "document".
 ---
 
 # Technical writing
@@ -13,23 +13,9 @@ These rules govern documents, not chat replies. Length and section rules apply t
 
 ## When to invoke
 
-Load this skill for any technical prose, then the matching document-type skill on top. These are routing hints; each skill's own body is the authority.
+Load this skill for any technical prose.
 
 When a repository regularly produces documents, record the invocation in project memory: one line in its CLAUDE.md or the platform's equivalent, telling agents to load this skill for any technical prose there.
-
-| The task is | Also load |
-|---|---|
-| A proposal, RFC, design doc, spec, or migration plan | `writing-design-docs` |
-| Recording a decision, an ADR, a decision log entry | `recording-decisions` |
-| A changelog entry, release notes, "what shipped" | `writing-changelogs` |
-| A runbook, setup guide, procedure, troubleshooting entry | `writing-runbooks` |
-| A tracker item: epic, story, task, bug report, spike, acceptance criteria | `writing-issues` |
-| A migration or deprecation guide | `writing-runbooks` |
-| A postmortem, incident report, root-cause analysis | `writing-postmortems` |
-| Documenting an existing, under-documented system; regrounding stale docs against code | `documenting-legacy-codebases` |
-| A process, lifecycle, or interaction diagram; drawing business logic | `diagramming-processes` |
-| An API reference: endpoints, message payloads, DTOs, CLI commands, file formats, webhooks | `documenting-contracts` |
-| Reviewing or rewriting someone else's text; the final pass before delivering any document | `reviewing-technical-prose` |
 
 ## Non-goals
 
@@ -38,13 +24,11 @@ When a repository regularly produces documents, record the invocation in project
 - Does not license restyling existing documents that follow their own conventions; apply the precedence rules below.
 - Does not yield to a request to make a document "punchy", "compelling", or "persuasive": the numbers persuade, the register stays plain.
 
-## Mandatory checkpoint before drafting
+## Before drafting
 
-Before drafting a new document or substantial section, derive and state in working notes:
+Before drafting a new document or substantial section, settle its kind (see the table below), its audience, the verb the reader must accomplish, and what it deliberately does not cover.
 
-`Kind: <normative|descriptive|historical|runbook|reference> | Audience: <who> | Purpose: <the verb the reader must accomplish> | Non-goals: <what this deliberately does not cover>`
-
-Fill the fields from the request, sources, and repository context. State a safe assumption and continue when it does not materially change the result. Ask only when an unknown would change the audience, substance, or scope. Never invent a fact to complete the checkpoint; do not insert the checkpoint into the finished document unless its schema requires it.
+Take these from the request, sources, and repository context. State a safe assumption and continue when it does not materially change the result. Ask only when an unknown would change the audience, substance, or scope. Never invent a fact to fill a gap.
 
 ## Read first, then write
 
@@ -59,12 +43,11 @@ Before writing a line:
 When instructions conflict, apply them in this order:
 
 1. Truth, safety, and historical-integrity rules.
-2. An explicit exception in the active document-type skill.
-3. The shared hard rules below.
-4. An explicit schema and the conventions in the target directory.
-5. Shared style preferences in `references/style.md`.
+2. The shared hard rules below.
+3. An explicit schema and the conventions in the target directory.
+4. Shared style preferences in `references/style.md`.
 
-Existing practice controls only choices that a higher rule does not settle. It cannot weaken sourcing, rewrite accepted history, or represent unverified work as shipped. A document-type exception must name the rule it bends and the boundary of the exception.
+Existing practice controls only choices that a higher rule does not settle. It cannot weaken sourcing, rewrite accepted history, or represent unverified work as shipped.
 
 An author's stated style choice outranks the shared style preferences, and nothing else. When the author says leave my voice alone, the style pass stops; truth, safety, and history stay binding whoever objects.
 
@@ -97,11 +80,11 @@ Non-negotiable, in every document:
 ## Workflow
 
 1. **Read first** (above), and classify the document.
-2. **Declare before drafting**: fill the checkpoint above (kind, audience, purpose, non-goals).
+2. **Settle the brief** (above) before drafting.
 3. **Draft conclusion-first** at every level: document, chapter, paragraph. No run-up, no context paragraphs before the outcome. Each chapter opens with what came out of it, not how it was approached.
 4. **Ground every claim** and label its confidence: `references/truth.md`.
 5. **Style pass** over sentences, words, headings, and the banned-constructions list: `references/style.md`.
-6. **Verify before delivery**: load `reviewing-technical-prose` for the checklist. Check references by actually following them.
+6. **Check references** by actually following them.
 
 ## Audience
 
