@@ -1,6 +1,6 @@
 # Things 3 adapter
 
-Syncs the dibs store with [Things 3](https://culturedcode.com/things/) on macOS. Writes use the [Things URL scheme](https://culturedcode.com/things/support/articles/2803573/); reads use Things' AppleScript dictionary through `osascript`, because the URL scheme cannot read tasks.
+Syncs your human tasks in dibs with [Things 3](https://culturedcode.com/things/) on macOS. Writes use the [Things URL scheme](https://culturedcode.com/things/support/articles/2803573/); reads use Things' AppleScript dictionary through `osascript`, because the URL scheme cannot read tasks.
 
 ## Connect
 
@@ -18,7 +18,7 @@ To disconnect, set `"sync": false` or remove the entry, and delete `~/.dibs/adap
 
 ## Projects
 
-Each dibs project syncs with the Things project of the same name (the project folder's name, or its name in `~/.dibs/projects/projects.jsonl`). dibs creates the Things project with the first new task. Only to-dos in that project sync; to-dos you move out of it stop syncing.
+Each dibs project syncs with the Things project of the same name (the project folder's name, or its name in `~/.dibs/projects/projects.jsonl`). dibs creates the Things project with the first new task it syncs. Only to-dos in that project sync; to-dos you move out of it stop syncing.
 
 ## Capabilities
 
@@ -31,7 +31,7 @@ Each dibs project syncs with the Things project of the same name (the project fo
 
 - Two-way, on the schedule in the [main README](../../../../../../README.md#adapters). Per field, dibs copies across a change made on one side since the last sync, and dibs wins when both sides changed the field.
 - Changes made in Things reach dibs on the next sync.
-- With `adapters.things.human` set, only tasks with that `human` sync, and to-dos pulled from Things get that `human`. Tasks with no human stay local.
+- Only tasks whose `human` matches `adapters.things.human` (default `"me"`, the current user) sync, and to-dos pulled from Things get that `human`. Agent tasks have no `human` and never appear in Things.
 - State: links and last-synced copies live in `sync/things.jsonl` next to the store's `config.json`.
 
 ## Limitations

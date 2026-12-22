@@ -20,7 +20,7 @@ test("sync: skips without waiting when another live process holds the lock", asy
 	const { base, file, adapter, calls } = setup();
 	try {
 		const t0 = Date.now();
-		expect(await sync(file, base, adapter)).toBe("skipped");
+		expect(await sync(file, base, adapter, "u")).toBe("skipped");
 		expect(Date.now() - t0).toBeLessThan(1000);
 		expect(calls()).toBe(0);
 	} finally { rmSync(base, { recursive: true, force: true }); }
@@ -28,11 +28,11 @@ test("sync: skips without waiting when another live process holds the lock", asy
 
 test("syncAll: reports a busy adapter as skipped and a failing one as an error", async () => {
 	const { base, file, lock, adapter } = setup();
-	const s = { adapters: { dex: { sync: true } }, base, name: "x" } as any;
+	const s = { adapters: { dex: { sync: true, human: "u" } }, base, name: "x" } as any;
 	try {
 		expect(await syncAll({} as any, s, file, { dex: () => adapter })).toEqual([{ name: "dex", skipped: true }]);
 		rmSync(lock);
-		await runFile(file, ["create", "a"]);
+		await runFile(file, ["create", "a", "--human", "u"]);
 		const broken = { ...adapter, list: async () => { throw new Error("boom"); } };
 		const [item] = await syncAll({} as any, s, file, { dex: () => broken as any });
 		expect(item.name).toBe("dex");

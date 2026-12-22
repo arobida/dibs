@@ -14,11 +14,11 @@ const setup = () => {
 test("sync: links survive a failed create, no duplicates next time", async () => {
 	const { dir, file, remote, adapter, failOn } = setup();
 	try {
-		await runFile(file, ["create", "a"]); await runFile(file, ["create", "b"]);
+		await runFile(file, ["create", "a", "--human", "u"]); await runFile(file, ["create", "b", "--human", "u"]);
 		failOn(2);
-		await expect(sync(file, dir, adapter)).rejects.toThrow("boom");
+		await expect(sync(file, dir, adapter, "u")).rejects.toThrow("boom");
 		expect(readFileSync(`${dir}/sync/fake.jsonl`, "utf8").trim().split("\n")).toHaveLength(1);
-		failOn(-1); await sync(file, dir, adapter);
+		failOn(-1); await sync(file, dir, adapter, "u");
 		expect(remote.size).toBe(2);
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -27,7 +27,7 @@ test("sync: remote name like '- call mom' syncs in", async () => {
 	const { dir, file, remote, adapter } = setup();
 	try {
 		remote.set("x", { id: "x", name: "- call mom", completed: false, started_at: null });
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0].name).toBe("- call mom");
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -35,7 +35,7 @@ test("sync: remote name like '- call mom' syncs in", async () => {
 test("put: partial record keeps stored name", async () => {
 	const { dir, file } = setup();
 	try {
-		const id = (await runFile(file, ["create", "keep"]) as string).match(/Created task (\S+)/)![1];
+		const id = (await runFile(file, ["create", "keep", "--human", "u"]) as string).match(/Created task (\S+)/)![1];
 		await runFile(file, ["put", JSON.stringify({ id, completed: true })]);
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0]).toMatchObject({ name: "keep", completed: true });
 	} finally { rmSync(dir, { recursive: true, force: true }); }
@@ -44,10 +44,10 @@ test("put: partial record keeps stored name", async () => {
 test("sync: field cleared remotely is cleared locally", async () => {
 	const { dir, file, remote, adapter } = setup();
 	try {
-		await runFile(file, ["create", "a", "--description", "details"]);
-		await sync(file, dir, adapter);
+		await runFile(file, ["create", "a", "--human", "u", "--description", "details"]);
+		await sync(file, dir, adapter, "u");
 		const [r] = remote.values(); expect(r.description).toBe("details"); delete r.description;
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0].description).toBeUndefined();
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -55,7 +55,7 @@ test("sync: field cleared remotely is cleared locally", async () => {
 test("export: names todo.txt would misread are skipped and reported, rest export", async () => {
 	const { dir, file } = setup();
 	try {
-		await runFile(file, ["create", "fine"]);
+		await runFile(file, ["create", "fine", "--human", "u"]);
 		await runFile(file, ["put", JSON.stringify({ id: "bad", name: "x marks", completed: false, started_at: null })]);
 		const { text, skipped } = JSON.parse(await runFile(file, ["export"]) as string);
 		expect(text).toContain("fine"); expect(text).not.toContain("x marks");
@@ -80,7 +80,7 @@ test("sync: remote parent cycle still finishes, rejected parent not stored", asy
 		remote.set("x", { id: "x", name: "x", completed: false, started_at: null, parent: "y" });
 		remote.set("y", { id: "y", name: "y", completed: false, started_at: null, parent: "x" });
 		remote.set("z", { id: "z", name: "z", completed: false, started_at: null });
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		const list = JSON.parse(await runFile(file, ["list"]) as string);
 		expect(list).toHaveLength(3);
 		expect(list.filter((t: any) => t.parent)).toHaveLength(1);
@@ -90,11 +90,11 @@ test("sync: remote parent cycle still finishes, rejected parent not stored", asy
 test("sync: linked task with dangling parent takes remote update and parent is cleared", async () => {
 	const { dir, file, remote, adapter } = setup();
 	try {
-		await runFile(file, ["create", "a"]); await sync(file, dir, adapter);
+		await runFile(file, ["create", "a", "--human", "u"]); await sync(file, dir, adapter, "u");
 		const [r] = remote.values(); r.name = "renamed";
 		const rows = JSON.parse(await runFile(file, ["list"]) as string);
 		writeFileSync(file, JSON.stringify({ ...rows[0], parent: "ghost" }) + "\n");
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		const [t] = JSON.parse(await runFile(file, ["list"]) as string);
 		expect(t.name).toBe("renamed"); expect(t.parent).toBeUndefined();
 	} finally { rmSync(dir, { recursive: true, force: true }); }
@@ -103,7 +103,7 @@ test("sync: linked task with dangling parent takes remote update and parent is c
 test("claims: refused for another live claimer, force overrides, dead pid ignored, complete clears, release scoped", async () => {
 	const { dir, file } = setup();
 	try {
-		const mk = async (n: string) => (await runFile(file, ["create", n]) as string).match(/Created task (\S+)/)![1];
+		const mk = async (n: string) => (await runFile(file, ["create", n, "--human", "u"]) as string).match(/Created task (\S+)/)![1];
 		const [a, b] = [await mk("a"), await mk("b")];
 		const mine = `s1:${process.pid}`, other = `s2:${process.pid}`;
 		const get = async (id: string) => JSON.parse(await runFile(file, ["list"]) as string).find((t: any) => t.id === id);
@@ -128,12 +128,12 @@ test("claims: refused for another live claimer, force overrides, dead pid ignore
 test("claims: survive a sync pull and never reach adapter.create", async () => {
 	const { dir, file, remote, adapter } = setup();
 	try {
-		const id = (await runFile(file, ["create", "a"]) as string).match(/Created task (\S+)/)![1];
+		const id = (await runFile(file, ["create", "a", "--human", "u"]) as string).match(/Created task (\S+)/)![1];
 		await runFile(file, ["start", id, "--claim", "s1:1"]);
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		expect([...remote.values()][0].claimed_by).toBeUndefined();
 		[...remote.values()][0].name = "renamed";
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0]).toMatchObject({ name: "renamed", claimed_by: "s1:1" });
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -141,7 +141,7 @@ test("claims: survive a sync pull and never reach adapter.create", async () => {
 test("blocked_by: ready query, claims, self/cycle rejected, multiple, clear", async () => {
 	const { dir, file } = setup();
 	try {
-		const mk = async (n: string, ...o: string[]) => (await runFile(file, ["create", n, ...o]) as string).match(/Created task (\S+)/)![1];
+		const mk = async (n: string, ...o: string[]) => (await runFile(file, ["create", n, "--human", "u", ...o]) as string).match(/Created task (\S+)/)![1];
 		const ready = async () => JSON.parse(await runFile(file, ["ready"]) as string).map((t: any) => t.id);
 		const list = async () => JSON.parse(await runFile(file, ["list"]) as string);
 		const a = await mk("a"), b = await mk("b", "--blocked-by", a);
@@ -160,5 +160,17 @@ test("blocked_by: ready query, claims, self/cycle rejected, multiple, clear", as
 		expect(await ready()).toEqual([d]);
 		await runFile(file, ["edit", e, "--blocked-by", ""]);
 		expect((await list()).find((t: any) => t.id === e).blocked_by).toBeUndefined();
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("sync: only tasks with the matching human reach the adapter, and an agent parent is kept", async () => {
+	const { dir, file, remote, adapter } = setup();
+	try {
+		const agent = (await runFile(file, ["create", "agent"]) as string).match(/Created task (\S+)/)![1];
+		await runFile(file, ["create", "other", "--human", "bob"]);
+		await runFile(file, ["create", "mine", "--human", "u", "--parent", agent]);
+		await sync(file, dir, adapter, "u"); await sync(file, dir, adapter, "u");
+		expect([...remote.values()].map((t) => t.name)).toEqual(["mine"]);
+		expect(JSON.parse(await runFile(file, ["list"]) as string).find((t: any) => t.name === "mine").parent).toBe(agent);
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -11,7 +11,7 @@
     "human": {
       "type": "string",
       "minLength": 1,
-      "description": "Only sync tasks whose human matches this GitHub username; \"me\" is you. Tasks with no human are skipped."
+      "description": "Only sync tasks whose human matches this GitHub username; \"me\" is you. Defaults to \"me\". Tasks with no human are never synced."
     }
   }
 }

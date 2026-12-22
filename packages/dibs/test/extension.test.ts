@@ -276,15 +276,15 @@ test("sync: 3-way per field, dibs wins conflicts, deletions never propagate", as
  const remote = new Map<string, any>(); let n = 0;
  const adapter = { name: "fake", list: async () => [...remote.values()].map((t) => ({ ...t })), create: async (t: any) => { const id = `r${n++}`; remote.set(id, { ...t, id }); return id; }, update: async (id: string, p: any) => { remote.set(id, { ...remote.get(id), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) }); } };
  try {
-  const id = (await runFile(file, ["create", "a", "--description", "d"]) as string).match(/Created task (\S+)/)![1];
-  await sync(file, dir, adapter);
+  const id = (await runFile(file, ["create", "a", "--human", "u", "--description", "d"]) as string).match(/Created task (\S+)/)![1];
+  await sync(file, dir, adapter, "u");
   const list = async () => JSON.parse(await runFile(file, ["list"]) as string);
   await runFile(file, ["edit", id, "--name", "local"]);
   remote.set("r0", { ...remote.get("r0"), name: "remote", description: "remote desc" });
-  await sync(file, dir, adapter);
+  await sync(file, dir, adapter, "u");
   expect((await list())[0]).toMatchObject({ name: "local", description: "remote desc" });
   expect(remote.get("r0")).toMatchObject({ name: "local", description: "remote desc" });
-  remote.delete("r0"); await sync(file, dir, adapter);
+  remote.delete("r0"); await sync(file, dir, adapter, "u");
   expect(await list()).toHaveLength(1); expect(remote.size).toBe(0);
  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

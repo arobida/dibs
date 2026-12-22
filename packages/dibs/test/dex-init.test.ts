@@ -82,6 +82,6 @@ test("CLI init flags, subfolders, global durability and explicit files", async (
 test("removed Dex sync reports an actionable warning and continues Things", async () => {
  const { syncAll } = await import("../src/core/adapters/sync-all.ts");
  const file = join(dir(), "tasks"); writeFileSync(file, "");
- const result = await syncAll({} as Ctx, { adapters: { dex: { sync: true }, things: { sync: true } }, base: dir() } as any, file, { things: () => ({ name: "things", list: async () => [], create: async () => "", update: async () => {} }) });
+ const result = await syncAll({} as Ctx, { adapters: { dex: { sync: true }, things: { sync: true, human: "u" } }, base: dir() } as any, file, { things: () => ({ name: "things", list: async () => [], create: async () => "", update: async () => {} }) });
  expect(String(result[0].error)).toContain("dibs init --from=dex"); expect(result[1]).toEqual({ name: "things" });
 });

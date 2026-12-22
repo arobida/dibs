@@ -19,12 +19,12 @@ test("scope move keeps sync links: resync creates no duplicates", async () => {
 		create: async (t: any) => { const id = `r${n++}`; remote.set(id, { ...t, id }); return id; } };
 	try {
 		let s = settings(ctx), file = storeFile(ctx, s);
-		await runFile(file, ["create", "a"]); await runFile(file, ["create", "b"]);
-		await sync(file, s.base, adapter);
+		await runFile(file, ["create", "a", "--human", "u"]); await runFile(file, ["create", "b", "--human", "u"]);
+		await sync(file, s.base, adapter, "u");
 		const count = async (f: string) => (JSON.parse(await runFile(f, ["list"]) as string) as any[]).length, r0 = remote.size, l0 = await count(file);
 		for (const sc of ["global", "project"]) {
 			await setScope(ctx, sc); s = settings(ctx); file = storeFile(ctx, s);
-			await sync(file, s.base, adapter);
+			await sync(file, s.base, adapter, "u");
 			expect([remote.size, await count(file)]).toEqual([r0, l0]);
 		}
 	} finally { done(); }
