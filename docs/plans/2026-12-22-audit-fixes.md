@@ -1,6 +1,6 @@
 # Plan: fix the 2026-12-22 audit findings
 
-Status: all ten tasks are done. From the final check, only the sync with the real Things app is left. [The audit](../audits/2026-12-22-repo-audit.md#still-open-after-the-fixes) lists the small issues that remain. Ten tasks in five waves fix all 20 findings in [the audit](../audits/2026-12-22-repo-audit.md), plus three of the six smaller items it left out. Finding numbers below are the audit's. Per AGENTS.md, each task goes to a Haiku or Sonnet subagent with low effort; the lead reviews and tests the output before the next wave.
+Status: all ten tasks and the final check are done. [The audit](../audits/2026-12-22-repo-audit.md#still-open-after-the-fixes) lists the small issues that remain. Ten tasks in five waves fix all 20 findings in [the audit](../audits/2026-12-22-repo-audit.md), plus three of the six smaller items it left out. Finding numbers below are the audit's. Per AGENTS.md, each task goes to a Haiku or Sonnet subagent with low effort; the lead reviews and tests the output before the next wave.
 
 One choice needs the owner's answer first. The plan uses the default unless told otherwise.
 

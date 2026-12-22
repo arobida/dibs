@@ -80,7 +80,7 @@ Where: `packages/dibs/src/core/store.ts:142-152`
 - **Problem:** the move locks the tasks but not that link file. A move during a sync lost the links, and the next sync made a second copy. Ran it with a fake adapter.
 - **Fix:** take the sync lock first, then the task lock, in setScope and migrate.
 - **If we skip it:** duplicate to-dos in Things, cleaned up by hand.
-- **Status:** fixed in `0b6d518`. Tested with a fake adapter, not yet with the real Things app.
+- **Status:** fixed in `0b6d518`. Tested with a fake adapter and with the real Things app: moves in both directions during a sync left one copy.
 
 ### 8. `start` accepts a finished task
 
@@ -242,7 +242,6 @@ Found while fixing and reviewing the 20 findings. None loses stored tasks. "Ran 
 
 ### Not tested
 
-- A scope move during a sync with the real Things app.
 - A resumed Codex or Claude Code session. It may get a new id, and then needs `dibs release` to finish its old task.
 - File permissions on Windows.
 
