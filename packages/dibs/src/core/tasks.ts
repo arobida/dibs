@@ -50,6 +50,7 @@ const prefix = (file: string) => (basename(file).replace(/\.todos\.jsonl$/, "").
 export const newId = (file: string, items: Task[]): string => { for (;;) { const id = `${prefix(file)}-${randomBytes(4).toString("hex").slice(0, 6)}`; if (!items.some((t) => t.id === id)) return id; } };
 /** Resolves an exact task id, or a unique id prefix (with or without the project prefix). Throws if none or several match. */
 export function findId(items: Task[], ref: string, file: string): string {
+	if (!ref.trim()) throw new Error("Task id is blank"); // a blank prefix matches every task
 	if (items.some((t) => t.id === ref)) return ref;
 	const hits = items.filter((t) => t.id.startsWith(ref) || t.id.startsWith(`${prefix(file)}-${ref}`));
 	if (hits.length === 1) return hits[0].id;
@@ -87,12 +88,16 @@ export function readyTasks(file: string, filter: TaskFilter = {}): Task[] {
 	const items = readTasks(file), match = matcher(filter);
 	return items.filter((t) => match(t) && !t.completed && !live(t) && (t.blocked_by ?? []).every((b) => items.find((i) => i.id === b)?.completed ?? true));
 }
-/** todo.txt text for every task it can hold, plus the tasks it could not. */
-export function exportTodos(file: string): { text: string; skipped: string[] } {
+/** todo.txt text for every task it can hold, the tasks it could not, and the parent and blocker links it had to drop. */
+export function exportTodos(file: string): { text: string; skipped: string[]; dropped: string[] } {
 	// Tasks todo.txt can't hold unchanged are left out and named, so the rest still export.
-	const skipped: string[] = [];
-	const text = readTasks(file).flatMap((task) => { try { return [todoLine(task) + "\n"]; } catch { skipped.push(`#${task.id} ${task.name}`); return []; } }).join("");
-	return { text, skipped };
+	const skipped: string[] = [], dropped: string[] = [];
+	const items = readTasks(file).filter((task) => { try { todoLine(task); return true; } catch { skipped.push(`#${task.id} ${task.name}`); return false; } });
+	const ids = new Set(items.map((task) => task.id));
+	// Import rejects the whole file on a link to a task that isn't in it.
+	const keep = (task: Task, kind: string, id: string) => ids.has(id) || !dropped.push(`#${task.id} ${kind} #${id}`);
+	const text = items.map((task) => todoLine({ ...task, parent: task.parent && keep(task, "parent", task.parent) ? task.parent : undefined, blocked_by: task.blocked_by?.filter((b) => keep(task, "blocker", b)) }) + "\n").join("");
+	return { text, skipped, dropped };
 }
 
 // No mkdir here: recreating a folder that scope/migrate just moved would strand writes in an abandoned store.
@@ -111,7 +116,7 @@ export function addTasks(file: string, pick: (existing: Task[]) => Task[]): Prom
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** What a task action did; format.ts turns it into the reply text. */
-export type TaskResult = { action: "created" | "started" | "completed" | "edited"; task: Task; noop: boolean; forced?: boolean; changed?: string[]; claimed?: boolean; unblocked?: Task[] };
+export type TaskResult = { action: "created" | "started" | "completed" | "edited" | "released"; task: Task; noop: boolean; forced?: boolean; changed?: string[]; claimed?: boolean; unblocked?: Task[] };
 type Who = { claim?: string; force?: boolean };
 
 /** Adds imported todo.txt lines whose dibsid is new; returns how many were added. A bad line imports nothing. */
@@ -157,6 +162,17 @@ export function putTask(file: string, input: Task, expect?: object): Promise<Tas
 	});
 }
 
+/** Clears a task's claim, whoever holds it; started_at stays. No claim: noop. */
+export function releaseTask(file: string, ref: string): Promise<TaskResult> {
+	return locked(file, () => {
+		const items = readTasks(file);
+		const id = findId(items, ref, file), task = items.find((item) => item.id === id)!;
+		const noop = !task.claimed_by;
+		if (!noop) { delete task.claimed_by; saveTasks(file, items); }
+		return { action: "released", task, noop } as TaskResult;
+	});
+}
+
 /** Clears every claim equal to `claim` (session end). */
 export function releaseClaims(file: string, claim?: string): Promise<void> {
 	return locked(file, () => {
@@ -190,6 +206,7 @@ function target(items: Task[], file: string, ref: string, action: string, { clai
 	const index = items.findIndex((item) => item?.id === id);
 	const found = items[index];
 	if (!found) throw new Error(`Task not found: ${ref}`);
+	if (action === "start" && found.completed) throw new Error(`Task ${ref} is already completed; create a new task for follow-up work`);
 	const owner = found.claimed_by;
 	// shortcut: a reused pid keeps a claim looking live until --force or release; upgrade by storing a process start time.
 	// Forcing is the delegator's call: only the creating session may (tasks with no recorded creator: anyone).

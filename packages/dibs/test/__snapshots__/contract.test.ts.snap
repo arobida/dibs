@@ -74,7 +74,7 @@ $ todo_status {"id":"ID3","status":"completed"} [isError]
 Task ID3 is blocked by open task(s) ID2; wait for them (todo_wait / dibs wait ID2), then complete again
 
 $ todo_status {"id":"ID2","status":"completed"}
-Completed task ID2 "alpha2"; result: Completed
+Completed task ID2 "alpha2"; result: Completed; unblocked ID3 "beta"
 
 $ todo_list {"ready":true}
 [{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null}]
@@ -210,7 +210,7 @@ $ complete ID2 --claim sessA:<PID> --json
 ERROR Error: Task ID2 is blocked by open task(s) ID1; wait for them (todo_wait / dibs wait ID1), then complete again
 
 $ complete ID2 --claim sessA:<PID> --force --result again
-Completed task ID2 "beta"; result: again
+Completed task ID2 "beta"; result: again; unblocked ID1 "alpha2"
 
 $ complete ID1 --claim sessB:<PID>
 ERROR Error: Task ID1 is claimed by sessA:<PID>
@@ -258,7 +258,7 @@ $ import
 Imported 0 tasks
 
 $ export
-{"text":"x <DATE> <DATE> alpha2 dibsid:ID1 dibsstart:<TS> dibsdesc:d2 dibsby:tester dibshuman:carol\\nx <DATE> <DATE> beta dibsid:ID2 dibsstart:<TS> dibsparent:ID1 dibsresult:again dibsblocked:ID1\\n<DATE> gamma dibsid:ID3 dibsstart:<TS>\\n(A) <DATE> imported one +p @c dibsid:ID4\\nx <DATE> <DATE> imported two dibsid:ID5\\nx dibsid:line-<HASH>\\n","skipped":[]}
+{"text":"x <DATE> <DATE> alpha2 dibsid:ID1 dibsstart:<TS> dibsdesc:d2 dibsby:tester dibshuman:carol\\nx <DATE> <DATE> beta dibsid:ID2 dibsstart:<TS> dibsparent:ID1 dibsresult:again dibsblocked:ID1\\n<DATE> gamma dibsid:ID3 dibsstart:<TS>\\n(A) <DATE> imported one +p @c dibsid:ID4\\nx <DATE> <DATE> imported two dibsid:ID5\\nx dibsid:line-<HASH>\\n","skipped":[],"dropped":[]}
 
 $ list
 [{"id":"ID1","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","created_session":"sessA:<PID>","created_by":"tester","human":"carol","idempotency_key":"k1"},{"id":"ID2","name":"beta","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","parent":"ID1","result":"again","created_session":"sessA:<PID>","blocked_by":["ID1"]},{"id":"ID3","name":"gamma","completed":false,"created":"<DATE>","started_at":"<TS>","created_session":"sessA:<PID>"},{"id":"ID4","name":"imported one +p @c","completed":false,"priority":"A","created":"<DATE>","started_at":null},{"id":"ID5","name":"imported two","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":null},{"id":"line-<HASH>","name":"x","completed":false,"started_at":null}]
@@ -279,7 +279,7 @@ $ bogus x
 ERROR Error: Task not found: x
 
 $ export
-{"text":"x <DATE> <DATE> alpha2 dibsid:ID1 dibsstart:<TS> dibsdesc:d2 dibsby:tester dibshuman:carol\\nx <DATE> <DATE> beta dibsid:ID2 dibsstart:<TS> dibsparent:ID1 dibsresult:again dibsblocked:ID1\\n<DATE> gamma dibsid:ID3 dibsstart:<TS>\\n(A) <DATE> imported one +p @c dibsid:ID4\\nx <DATE> <DATE> imported two dibsid:ID5\\nx dibsid:line-<HASH>\\nx <DATE> put one dibsid:ID6 dibsdesc:merged\\n","skipped":[]}
+{"text":"x <DATE> <DATE> alpha2 dibsid:ID1 dibsstart:<TS> dibsdesc:d2 dibsby:tester dibshuman:carol\\nx <DATE> <DATE> beta dibsid:ID2 dibsstart:<TS> dibsparent:ID1 dibsresult:again dibsblocked:ID1\\n<DATE> gamma dibsid:ID3 dibsstart:<TS>\\n(A) <DATE> imported one +p @c dibsid:ID4\\nx <DATE> <DATE> imported two dibsid:ID5\\nx dibsid:line-<HASH>\\nx <DATE> put one dibsid:ID6 dibsdesc:merged\\n","skipped":[],"dropped":[]}
 
 $ list
 [{"id":"ID1","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","created_session":"sessA:<PID>","created_by":"tester","human":"carol","idempotency_key":"k1"},{"id":"ID2","name":"beta","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","parent":"ID1","result":"again","created_session":"sessA:<PID>","blocked_by":["ID1"]},{"id":"ID3","name":"gamma","completed":false,"created":"<DATE>","started_at":"<TS>","created_session":"sessA:<PID>"},{"id":"ID4","name":"imported one +p @c","completed":false,"priority":"A","created":"<DATE>","started_at":null},{"id":"ID5","name":"imported two","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":null},{"id":"line-<HASH>","name":"x","completed":false,"started_at":null},{"id":"ID6","name":"put one","completed":true,"completed_date":"<DATE>","started_at":null,"description":"merged"}]

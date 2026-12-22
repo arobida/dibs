@@ -137,10 +137,11 @@ export default function taskPanel(pi: ExtensionAPI) {
 				if (io) {
 					const path = resolve(ctx.cwd, home(io[2].trim()));
 					if (io[1] === "import") { const n = await importTodos(openStore(toCtx(pi, ctx), { global }).file, readFileSync(path, "utf8")); await syncAll(ctx, global); ctx.ui.notify(`Imported ${n} tasks`, "info"); await refresh(ctx); return; }
-					const { text, skipped } = exportTodos(openStore(toCtx(pi, ctx), { global }).file);
+					const { text, skipped, dropped } = exportTodos(openStore(toCtx(pi, ctx), { global }).file);
 					writeFileSync(path, text, { flag: "wx" });
 					ctx.ui.notify(`Exported tasks to ${path}`, "info");
 					if (skipped.length) ctx.ui.notify(`Not exported, todo.txt would misread these names (they start like a marker: x, (A), or a date). Rename them or give them a created date, then export again:\n${skipped.join("\n")}`, "warning");
+					if (dropped.length) ctx.ui.notify(`Dropped links to tasks not in the export:\n${dropped.join("\n")}`, "warning");
 					return;
 				}
 				if ((views as readonly string[]).includes(want)) view = want as typeof view;

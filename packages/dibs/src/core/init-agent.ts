@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -9,6 +9,26 @@ import { agentChecks, agentSetupInstruction } from "./agent-verification.ts";
 import { hosts, type AgentHost } from "./agents.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const shippedSkill = () => readFileSync(join(here, "../../skills/dibs/SKILL.md"));
+const lstat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+// manual: a rewrite would replace a symlink or drop comments, so the user edits the file.
+function readAgentConfig(path: string): { config: any; manual: boolean } {
+	const text = existsSync(path) ? readFileSync(path, "utf8") : undefined;
+	let manual = !!lstat(path)?.isSymbolicLink();
+	if (text?.trim()) try { JSON.parse(text); } catch { manual = true; }
+	return { config: text === undefined ? {} : parseJsonc(text, path), manual };
+}
+
+function writeAgentConfig(path: string, config: object) {
+	const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+	const temp = `${path}.${randomUUID()}.tmp`;
+	try {
+		writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+		if (mode !== undefined) chmodSync(temp, mode & 0o777);
+		renameSync(temp, path);
+	} finally { if (existsSync(temp)) unlinkSync(temp); }
+}
 
 export interface AgentSetupResult {
 	status: "pending" | "configured" | "error" | "unchanged";
@@ -66,7 +86,7 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 		} else {
 			const skill = join(ctx.cwd, hosts[agent].skills[0][0], "skills/dibs/SKILL.md");
 			if (!existsSync(skill)) {
-				const content = readFileSync(join(here, "../../skills/dibs/SKILL.md"));
+				const content = shippedSkill();
 				mkdirSync(dirname(skill), { recursive: true });
 				try { writeFileSync(skill, content, { flag: "wx" }); changedPaths.push(skill); }
 				catch (error: any) { if (error.code !== "EEXIST") throw error; }
@@ -83,15 +103,14 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 			} else {
 				const path = join(ctx.cwd, hosts[agent].mcpFiles[0][0]);
 				const object = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
-				const config = existsSync(path) ? parseJsonc(readFileSync(path, "utf8"), path) : {};
+				const { config, manual } = readAgentConfig(path);
 				const key = hosts[agent].mcpKey;
 				if (!object(config) || (config[key] !== undefined && !object(config[key]))) return result("pending", `Invalid MCP object; ${path} preserved. Repair manually, then rerun init. Runtime tools unverified.`);
 				if (Object.hasOwn(config[key] ?? {}, "dibs")) return result("pending", `Existing dibs MCP entry in ${path} preserved; review conflicts manually. Restart the host; runtime tools unverified.`);
+				if (manual) return result("pending", `${path} is a symlink or has comments or trailing commas; left unchanged. Add this under "${key}" by hand, then restart ${agent}:\n"dibs": ${JSON.stringify(hosts[agent].entry(mcp), null, 2)}`);
 				config[key] = { ...config[key], dibs: hosts[agent].entry(mcp) };
 				mkdirSync(dirname(path), { recursive: true });
-				const temp = `${path}.${randomUUID()}.tmp`;
-				try { writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 }); renameSync(temp, path); }
-				finally { if (existsSync(temp)) unlinkSync(temp); }
+				writeAgentConfig(path, config);
 				changedPaths.push(path);
 			}
 		}
@@ -111,6 +130,8 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 export async function removeAgent(ctx: Ctx, agent: AgentHost, options: { dryRun?: boolean } = {}): Promise<AgentSetupResult> {
 	const changedPaths: string[] = [];
 	const done: string[] = [];
+	const manual: string[] = [];
+	const kept: string[] = [];
 	const dry = !!options.dryRun;
 	let command = "agent removal";
 	try {
@@ -127,27 +148,39 @@ export async function removeAgent(ctx: Ctx, agent: AgentHost, options: { dryRun?
 			await run("claude", ["plugin", "marketplace", "remove", "dibs"], true);
 		} else {
 			const skill = join(ctx.cwd, hosts[agent].skills[0][0], "skills/dibs");
-			if (existsSync(skill)) { if (!dry) rmSync(skill, { recursive: true, force: true }); changedPaths.push(skill); }
+			const file = join(skill, "SKILL.md");
+			const folder = lstat(skill), found = folder?.isDirectory() ? lstat(file) : undefined;
+			// Symlinks are the user's own arrangement, so they stay too.
+			const shipped = !!found?.isFile() && readFileSync(file).equals(shippedSkill());
+			if (folder && !folder.isDirectory()) kept.push(`Kept ${skill} (not a folder dibs created); delete it by hand.`);
+			else if (found && !shipped) kept.push(`Kept ${file} (not an unchanged copy of the shipped skill); delete it by hand.`);
+			else if (folder) {
+				const empty = readdirSync(skill).every(name => shipped && name === "SKILL.md");
+				if (shipped && !dry) unlinkSync(file);
+				if (empty && !dry) rmdirSync(skill);
+				if (empty) changedPaths.push(skill);
+				else if (shipped) changedPaths.push(file);
+			}
 			if (agent === "codex") await run("codex", ["mcp", "remove", "dibs"]);
 			else {
 				const path = join(ctx.cwd, hosts[agent].mcpFiles[0][0]);
 				if (existsSync(path)) {
-					const config = parseJsonc(readFileSync(path, "utf8"), path);
+					const { config, manual: byHand } = readAgentConfig(path);
 					const key = hosts[agent].mcpKey;
 					if (config && typeof config === "object" && config[key] && typeof config[key] === "object" && Object.hasOwn(config[key], "dibs")) {
-						if (!dry) {
-							delete config[key].dibs;
-							const temp = `${path}.${randomUUID()}.tmp`;
-							try { writeFileSync(temp, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx", mode: 0o600 }); renameSync(temp, path); }
-							finally { if (existsSync(temp)) unlinkSync(temp); }
+						if (byHand) manual.push(`${path} is a symlink or has comments or trailing commas; left unchanged. Delete the "dibs" entry under "${key}" by hand.`);
+						else {
+							if (!dry) { delete config[key].dibs; writeAgentConfig(path, config); }
+							changedPaths.push(path);
 						}
-						changedPaths.push(path);
 					}
 				}
 			}
 		}
-		const what = [...done, ...changedPaths].join(", ") || "nothing to remove";
-		return { status: dry ? "pending" : "configured", message: `${dry ? "Would remove" : "Removed"} dibs from ${agent}: ${what}.`, changedPaths };
+		const notes = [...kept, ...manual];
+		const what = [...done, ...changedPaths].join(", ") || (notes.length ? "" : "nothing to remove");
+		const removed = what ? [`${dry ? "Would remove" : "Removed"} dibs from ${agent}: ${what}.`] : [];
+		return { status: dry || manual.length ? "pending" : "configured", message: [...removed, ...notes].join("\n"), changedPaths };
 	} catch (error: any) {
 		return { status: "error", message: `Agent removal failed during ${command}.${error?.code === 127 ? " Executable not found on PATH." : ""}`, changedPaths };
 	}

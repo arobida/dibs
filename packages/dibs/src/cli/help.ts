@@ -1,7 +1,7 @@
 /** Root and per-command help text for the dibs CLI. */
 
 export const commands = [
-	"list", "ready", "create", "start", "complete", "edit", "init", "setup", "import", "export",
+	"list", "ready", "create", "start", "complete", "release", "edit", "init", "setup", "import", "export",
 	"demo", "doctor", "sync", "link", "resolve", "panel", "prime", "wait", "mcp", "scope", "migrate", "task",
 ] as const;
 
@@ -12,6 +12,7 @@ const root = `usage: dibs [--global] [--json] [--agent pi|claude-code|codex|open
 Commands:
   list, ready              List tasks (ready = open, unclaimed, unblocked)
   create, start, complete  Create or change task status
+  release                  Clear a task's claim (needs --yes)
   edit                     Edit task fields
   init, setup, doctor      Initialize store, configure an agent, verify install
   import, export           Read or write todo.txt
@@ -25,7 +26,7 @@ Commands:
 Global: -v/--version, -h/--help, --global, --json, --agent <host>
 Agents: always prefer dibs init -y or --json (non-interactive).
   Mutating setup/migrate/scope need --yes;
-  preview with --dry-run.
+  preview with --dry-run. mcp does not take --global.
 See: dibs <command> --help`;
 
 const help: Record<string, string> = {
@@ -86,6 +87,14 @@ Examples:
   dibs complete tmpj-31cbf7 --result "done"
   dibs complete --id tmpj-31cbf7 --result "done" --json
   dibs complete tmpj-31cbf7 --result "new" --force`,
+
+	release: `usage: dibs release [<id>] [--id id] --yes [--json]
+
+Clear a task's claim, whoever holds it. The task stays started. Requires --yes.
+
+Examples:
+  dibs release tmpj-31cbf7 --yes
+  dibs release --id tmpj-31cbf7 --yes --json`,
 
 	edit: `usage: dibs edit [<id>] [--id id] [--name n] [--description d] [--blocked-by a,b]
   [--human u] [--json]
@@ -202,7 +211,7 @@ Examples:
 	mcp: `usage: dibs mcp [--http [port]]
 
 Serve the task tools over MCP (stdio), or Streamable HTTP on 127.0.0.1 at /mcp
-with --http (default port 7531).
+with --http (default port 7531). --global is not accepted.
 
 Examples:
   dibs mcp

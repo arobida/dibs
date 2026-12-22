@@ -11,6 +11,9 @@ export const toProject = (r: Record<string, unknown>): Project => {
 	return r as unknown as Project;
 };
 
+// A sandbox or read-only home: registration is skipped, not fatal.
+export const denied = (error: any) => ["EACCES", "EPERM", "EROFS"].includes(error?.code);
+
 export const dibsHome = () => process.env.DIBS_HOME || join(homedir(), ".dibs");
 
 export interface GlobalHomeStatus { dir: string; existed: boolean; created: boolean }
@@ -25,7 +28,9 @@ export function ensureGlobalHome(): GlobalHomeStatus {
 	const existed = globalHomeReady(dir);
 	mkdirSync(join(dir, "projects"), { recursive: true });
 	ensureConfig(dir);
-	if (!existsSync(join(dir, "projects", "projects.jsonl"))) writeFileSync(join(dir, "projects", "projects.jsonl"), "");
+	// "wx": a concurrent first run must not truncate a registry that already has records.
+	try { writeFileSync(join(dir, "projects", "projects.jsonl"), "", { flag: "wx" }); }
+	catch (error: any) { if (error.code !== "EEXIST") throw error; }
 	return { dir, existed, created: !existed };
 }
 

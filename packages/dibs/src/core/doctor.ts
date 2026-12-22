@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { accessSync, constants, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import type { Ctx } from "./ctx.ts";
 import { readThingsToken, validToken } from "./adapters/things/index.ts";
 import { agentName } from "./identity.ts";
@@ -31,7 +31,12 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		report.storage = { root: s.root, scope: s.scope, file, ...(id ? { projectId: id } : {}) };
 		const globalRoot = dibsHome();
 		const hasGlobal = globalHomeReady(globalRoot);
-		add("global-home", hasGlobal ? "pass" : s.scope === "temp" || s.file ? "warn" : "error", hasGlobal ? `Global dibs directory ready: ${globalRoot}` : `Global dibs directory missing or incomplete: ${globalRoot}. Run dibs init to create it.`);
+		const registry = join(globalRoot, "projects", "projects.jsonl");
+		// A missing folder is writable if its nearest existing parent is.
+		let folder = dirname(registry), writable = true;
+		while (!existsSync(folder)) folder = dirname(folder);
+		try { accessSync(folder, constants.W_OK); } catch { writable = false; }
+		add("global-home", hasGlobal ? "pass" : s.scope === "temp" || s.file || !writable ? "warn" : "error", hasGlobal ? `Global dibs directory ready: ${globalRoot}` : `Global dibs directory missing or incomplete: ${globalRoot}. Run dibs init to create it.`);
 		add("config", "pass", `Configuration readable: ${[...new Set([join(globalRoot, "config.json"), join(s.local, "config.json"), join(s.base, "config.json")])].join(", ")} (absent configuration uses defaults)`);
 		try {
 			accessSync(file, constants.R_OK | constants.W_OK);
@@ -47,15 +52,18 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		}
 		if (s.file || s.scope === "temp") add("registry", s.scope === "temp" ? "warn" : "pass", `${s.file ? "Explicit-file" : "Temporary"} storage is not registered by design.`);
 		else {
-			const registry = join(dibsHome(), "projects", "projects.jsonl");
-			try {
+			if (!writable) add("registry-writable", "warn", `Project registry folder is not writable: ${dirname(registry)}. New or moved projects are not registered, so dibs:// links to them cannot resolve.`);
+			const unregistered = () => add("registry", "warn", `Project not registered: ${registry} is not writable here. Run any dibs command outside the sandbox to register it.`);
+			if (!writable && !existsSync(registry)) unregistered();
+			else try {
 				const records = readFileSync(registry, "utf8").split("\n").filter((line) => line.trim()).map((line) => {
 					const r = JSON.parse(line);
 					if (!r || ["id", "name", "path", "scope", "created"].some((k) => typeof r[k] !== "string")) throw new Error();
 					return r;
 				});
 				const r = records.find((r) => r.id === id);
-				add("registry", r && r.path === s.root && r.scope === s.scope && r.name === s.name ? "pass" : "error", r && r.path === s.root && r.scope === s.scope && r.name === s.name ? `Project registered: ${registry}` : `Project registration missing or inconsistent: ${registry}. Run dibs init with the intended scope.`);
+				if (!r && !writable) unregistered();
+				else add("registry", r && r.path === s.root && r.scope === s.scope && r.name === s.name ? "pass" : "error", r && r.path === s.root && r.scope === s.scope && r.name === s.name ? `Project registered: ${registry}` : `Project registration missing or inconsistent: ${registry}. Run dibs init with the intended scope.`);
 			} catch { add("registry", "error", `Project registry missing, unreadable or invalid: ${registry}. Run dibs init for uninitialized storage.`); }
 		}
 		if (s.adapters.dex?.sync) add("dex", "warn", "Dex sync is unsupported. Use dibs init --from dex for a one-time import.");

@@ -1,12 +1,12 @@
 import type { Ctx } from "./ctx.ts";
-import { appendFileSync, cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { home, readJsonl, withLock, withLockSync } from "./util.ts";
 import { newId } from "./tasks.ts";
 import { addId, ensureConfig, readConfig } from "./config.ts";
-import { dibsHome, ensureGlobalHome, registryFile, saveRegistry, toProject } from "./registry.ts";
+import { denied, dibsHome, ensureGlobalHome, registryFile, saveRegistry, toProject } from "./registry.ts";
 
 export * from "./config.ts";
 export * from "./registry.ts";
@@ -61,7 +61,6 @@ export function initStore(ctx: Ctx, global = false): string {
 	const trusted = { ...ctx, trusted: () => true };
 	const s = settings(trusted, global);
 	if (s.scope === "temp") throw new Error("init requires durable storage; unset DIBS_SCOPE=temp");
-	ensureGlobalHome();
 	const file = storeFile(trusted, s, "");
 	mkdirSync(dirname(file), { recursive: true });
 	if (!existsSync(file)) writeFileSync(file, "", { flag: "wx", mode: 0o600 });
@@ -78,18 +77,33 @@ export function openStore(ctx: Ctx, opts: { global?: boolean } = {}): { file: st
 export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 	// ~/.dibs always exists: global config plus the projects registry. Its absence means this run is the installation.
 	const installing = !existsSync(join(dibsHome(), "config.json"));
-	ensureGlobalHome();
+	let homeReady = true;
+	try { ensureGlobalHome(); } catch (error) { if (!denied(error)) throw error; homeReady = false; }
 	if (s.file) return resolve(ctx.cwd, home(s.file));
 	// Temp stores never write into the project or the registry.
-	if (s.scope !== "temp") withLockSync(registryFile(), () => {
-		if (!readConfig(s.local).id) { mkdirSync(s.local, { recursive: true }); addId(s.local, s.id); }
-		// Another process may have written a different id first: adopt it.
-		if (readConfig(s.local).id !== s.id) Object.assign(s, settings(ctx, s.scope === "global"));
-		const projects = readJsonl(registryFile(), toProject), record = projects.find((p) => p.id === s.id);
-		if (!record) { appendFileSync(registryFile(), JSON.stringify({ id: s.id, name: s.name, path: s.root, scope: s.scope, created: new Date().toISOString() }) + "\n"); }
-		else if (record.path !== s.root) { record.path = s.root; saveRegistry(projects); } // last opened wins: a moved project re-registers
-		s.registered = true;
-	});
+	if (s.scope !== "temp") {
+		const keepId = () => {
+			if (!readConfig(s.local).id) { mkdirSync(s.local, { recursive: true }); addId(s.local, s.id); }
+			// Another process may have written a different id first: adopt it.
+			if (readConfig(s.local).id !== s.id) Object.assign(s, settings(ctx, s.scope === "global"));
+		};
+		const find = () => { const projects = readJsonl(registryFile(), toProject); return { projects, record: projects.find((p) => p.id === s.id) }; };
+		// Nothing to change means no lock, so a read-only home still works.
+		let registered = readConfig(s.local).id === s.id && find().record?.path === s.root;
+		if (!registered && homeReady) try {
+			withLockSync(registryFile(), () => {
+				keepId();
+				const { projects, record } = find();
+				// saveRegistry, not append: appending would join a cut-off last line and corrupt the file.
+				if (!record) saveRegistry([...projects, { id: s.id, name: s.name, path: s.root, scope: s.scope, created: new Date().toISOString() }]);
+				else if (record.path !== s.root) { record.path = s.root; saveRegistry(projects); } // last opened wins: a moved project re-registers
+			});
+			registered = true;
+		} catch (error) { if (!denied(error)) throw error; }
+		// shortcut: without the lock, two simultaneous first runs can pick different ids; the last write wins from the next command on.
+		if (!registered) keepId();
+		s.registered = registered;
+	}
 	const todos = join(s.base, "todos"), file = join(todos, `${s.name}.todos.jsonl`);
 	if (existsSync(file)) return file;
 	mkdirSync(todos, { recursive: true });
@@ -129,6 +143,7 @@ export async function setScope(ctx: Ctx, scope: string, opts: { dryRun?: boolean
 	const s = settings(ctx), registry = join(dibsHome(), "projects", "projects.jsonl");
 	if (s.file) throw new Error("scope does not apply to an explicit file");
 	storeFile(ctx, s); // registers the project and writes its id if needed
+	if (!s.registered) throw new Error(`Cannot set scope: the project could not be registered in ${registry}`);
 	const projects = readJsonl(registry, toProject);
 	const record = projects.find((p) => p.id === s.id)!;
 	if (record.scope === scope) return `Already ${scope} scope`;

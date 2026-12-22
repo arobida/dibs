@@ -42,7 +42,7 @@ test("redacts errors and stdout/stderr",async()=> {
  expect(result.status).toBe("error"); expect(JSON.stringify(result)).not.toContain("SECRET"); expect(result.message).toContain("no rollback");
 });
 test.each(["cursor","opencode"] as const)("%s merges and preserves customized files on explicit rerun",async agent=> {
- const path=join(ctx.cwd,agent==="cursor"?".cursor/mcp.json":"opencode.json"); mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,'// comment\n{"custom":42,}\n');
+ const path=join(ctx.cwd,agent==="cursor"?".cursor/mcp.json":"opencode.json"); mkdirSync(dirname(path),{recursive:true}); writeFileSync(path,'{"custom":42}\n',{mode:0o600});
  const result=await initAgent(ctx,agent,{consent:true,interactive:false}); expect(result.status).toBe("configured");
  expect(JSON.parse(readFileSync(path,"utf8")).custom).toBe(42);expect(readFileSync(path,"utf8")).toContain(`"DIBS_AGENT": "${agent}"`);expect(statSync(path).mode & 0o777).toBe(0o600);
  const skill=join(ctx.cwd,`.${agent}/skills/dibs/SKILL.md`);writeFileSync(skill,"custom skill");

@@ -18,7 +18,7 @@ import { home } from "../core/util.ts";
 import { dibsHome, findRoot, globalHomeReady, initStore, link, migrate, projectRoot, resolveLink, setScope, openStore, settings, version } from "../core/store.ts";
 import { mergeDexTasks, readDexTasks } from "../core/imports/dex.ts";
 import { agentName, ghUser } from "../core/identity.ts";
-import { completeTask, createTask, editTask, exportTodos, importTodos, listTasks, readyTasks, runFile, splitIds, startTask, waitTasks } from "../core/tasks.ts";
+import { completeTask, createTask, editTask, exportTodos, importTodos, listTasks, readyTasks, releaseTask, runFile, splitIds, startTask, waitTasks } from "../core/tasks.ts";
 import { formatResult, taskLine } from "../core/format.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import type { Ctx } from "../core/ctx.ts";
@@ -48,6 +48,7 @@ const commandFlags: Record<string, Set<string>> = {
 	create: new Set(["name", "description", "parent", "blocked-by", "human", "idempotency-key", "json", "global", "agent"]),
 	start: new Set(["id", "force", "json", "global", "agent"]),
 	complete: new Set(["id", "result", "force", "json", "global", "agent"]),
+	release: new Set(["id", "yes", "json", "global", "agent"]),
 	edit: new Set(["id", "name", "description", "blocked-by", "human", "json", "global", "agent"]),
 	init: new Set(["yes", "from", "adapter", "connect", "install-agent", "demo", "dry-run", "json", "global", "agent"]),
 	setup: new Set(["list", "remove", "yes", "dry-run", "json", "global", "agent"]),
@@ -61,7 +62,7 @@ const commandFlags: Record<string, Set<string>> = {
 	prime: new Set(["hook-json", "global", "agent"]),
 	panel: new Set(["mine", "json", "global", "agent"]),
 	wait: new Set(["id", "timeout", "json", "global", "agent"]),
-	mcp: new Set(["global", "agent"]),
+	mcp: new Set(["agent"]),
 	scope: new Set(["target", "yes", "dry-run", "json", "global", "agent"]),
 	migrate: new Set(["target", "yes", "dry-run", "json", "global", "agent"]),
 	task: new Set([...globalFlags]),
@@ -149,7 +150,7 @@ try {
 		requireYes(`dibs setup ${target} --yes`);
 		const globalExisted = globalHomeReady();
 		const file = initStore(ctx, !!v.global);
-		const globalHome = { dir: dibsHome(), created: !globalExisted };
+		const globalHome = { dir: dibsHome(), created: !globalExisted && globalHomeReady() };
 		const agentSetup = await initAgent({ ...ctx, cwd: projectRoot(ctx.cwd) }, target, { consent: true, interactive: false });
 		const verification = doctor({ ...ctx, trusted: () => true }, !!v.global, target);
 		if (v.json) console.log(JSON.stringify({ file, globalHome, agent: target, agentSetup, doctor: verification }));
@@ -183,7 +184,7 @@ try {
 		const imported = fromDex ? await readDexTasks(ctx) : [];
 		const globalExisted = globalHomeReady();
 		const file = initStore(ctx, !!v.global);
-		const globalHome = { dir: dibsHome(), created: !globalExisted };
+		const globalHome = { dir: dibsHome(), created: !globalExisted && globalHomeReady() };
 		const trusted = settings({ ...ctx, trusted: () => true }, !!v.global);
 		const added = fromDex ? await mergeDexTasks(file, imported, trusted.base) : 0;
 		const interactive = !v.yes && !v.json && !!process.stdin.isTTY && !!process.stdout.isTTY;
@@ -315,6 +316,11 @@ try {
 		}
 		else if (cmd === "start") out(formatResult(await startTask(file(), needArg("id", "dibs start <id>", "List ids: dibs ready --json"), { claim: cliClaim, force: !!v.force }), json));
 		else if (cmd === "complete") out(formatResult(await completeTask(file(), needArg("id", "dibs complete <id> --result <r>", "List ids: dibs list --json"), { claim: cliClaim, force: !!v.force, result: v.result || "Completed", completedBy: agentName() }), json));
+		else if (cmd === "release") {
+			const id = needArg("id", "dibs release <id> --yes", "List ids: dibs list --json");
+			if (!v.yes) throw new Error(`release needs --yes to clear the claim.\n  dibs release ${id} --yes`);
+			out(formatResult(await releaseTask(file(), id), json));
+		}
 		else if (cmd === "import") {
 			let text: string;
 			if (v.stdin || arg === "-") text = readFileSync(0, "utf8");
@@ -326,7 +332,7 @@ try {
 			out(json ? JSON.stringify({ action: "imported", message }) : message);
 		}
 		else if (cmd === "export") {
-			const { text, skipped } = exportTodos(file()), count = text.split("\n").filter(Boolean).length;
+			const { text, skipped, dropped } = exportTodos(file()), count = text.split("\n").filter(Boolean).length;
 			if (arg) {
 				const path = resolve(cwd, home(arg));
 				try { writeFileSync(path, text, { flag: "wx" }); } // wx: never overwrite
@@ -334,11 +340,12 @@ try {
 					if (error?.code === "EEXIST") throw new Error(`${arg} already exists; export refuses to overwrite.\n  dibs export                  # stdout\n  dibs export out-2.txt`);
 					throw error;
 				}
-				if (json) out(JSON.stringify({ action: "exported", file: path, count, skipped }));
+				if (json) out(JSON.stringify({ action: "exported", file: path, count, skipped, dropped }));
 				else out(`Exported ${count} tasks to ${arg}`);
-			} else if (json) out(JSON.stringify({ action: "exported", file: null, count, skipped, text }));
+			} else if (json) out(JSON.stringify({ action: "exported", file: null, count, skipped, dropped, text }));
 			else process.stdout.write(text);
 			if (skipped.length) console.error(`Not exported (todo.txt would misread these names):\n${skipped.join("\n")}`);
+			if (dropped.length) console.error(`Dropped links to tasks not in the export:\n${dropped.join("\n")}`);
 		}
 		else throw new Error(`Unknown command: ${cmd}. See: dibs --help`);
 	}
