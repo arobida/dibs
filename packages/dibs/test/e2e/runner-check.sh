@@ -36,22 +36,23 @@ r=$d/e2e/s1; mkdir -p $r/{agents,evidence,work/subdir}
 print 'A=a\nB=b' > $r/ids
 print -n opencode > $r/agents/K.kind; print -n pi > $r/agents/L.kind; touch $r/agents/{K,L}.start
 print -r -- '2026-01-01T00:00:00Z K: do it' > $r/evidence/prompts.log
-node --input-type=module -e '
-  import { DatabaseSync } from "node:sqlite";
-  const db = new DatabaseSync(process.argv[1]), dir = process.argv[2];
-  db.exec("create table session_v2(id,parent_id,directory,time_created); create table session_message(session_id,type,seq,time_created,data); create table session_part(session_id,ordinal,time_created,data)");
-  for (const [id, parent] of [["main", null], ["sub", "main"], ["other", null]]) db.prepare("insert into session_v2 values(?,?,?,1)").run(id, parent, dir);
-  for (const [id, text] of [["main", "do it"], ["other", "not K"]]) db.prepare("insert into session_message values(?,?,1,1,?)").run(id, "user", JSON.stringify({ text }));
-  const part = (id, code) => db.prepare("insert into session_part values(?,1,2,?)").run(id, JSON.stringify({ type: "tool", name: "execute", state: { input: { code } } }));
-  part("sub", "const a=await tools[\"dibs\"].todo_status({id:\"x\", force: true}); return {a}");
-  part("other", "await tools.dibs.todo_wait({ids:[]})");
-' $d/oc.db $r/work
-out=$(cd $r/work && OPENCODE_DB=$d/oc.db DIBS_E2E_ROOT=$d/e2e DIBS_DEV_DIR=$d DIBS_VERSION=local zsh $HERE/run-scenario.sh collect s1 2>&1); crc=$?
+mkdir $d/bin
+print -r -- '[{"id":"other","directory":"'$r/work'"},{"id":"main","directory":"'$r/work'"}]' > $d/list.json
+print -r -- '{"messages":[{"type":"user","time":{"created":1},"text":"not K"},{"type":"assistant","time":{"created":2},"content":[{"type":"tool","name":"dibs_todo_wait","time":{"created":2},"state":{"status":"completed","input":{}}}]}]}' > $d/other.json
+print -r -- '{"messages":[{"type":"user","time":{"created":1},"text":"do it"},{"type":"assistant","time":{"created":2},"content":[{"type":"tool","name":"subagent","time":{"created":2},"state":{"status":"completed","input":{},"metadata":{"sessionID":"sub"}}}]}]}' > $d/main.json
+print -r -- '{"messages":[{"type":"assistant","time":{"created":3},"content":[{"type":"tool","name":"execute","time":{"created":3},"state":{"status":"completed","input":{"code":"x"},"metadata":{"toolCalls":[{"tool":"dibs.todo_status","input":{"id":"x","force":true}}]}}}]}]}' > $d/sub.json
+print -r -- '#!/bin/sh
+case "$2" in list) cat "'$d'/list.json" ;; export) cat "'$d'/$3.json" ;; esac' > $d/bin/opencode
+chmod +x $d/bin/opencode
+collect() { (cd $r/work && PATH=$d/bin:$PATH DIBS_E2E_ROOT=$d/e2e DIBS_DEV_DIR=$d DIBS_VERSION=local zsh $HERE/run-scenario.sh collect s1 2>&1); }
+out=$(collect); crc=$?
 log=$r/evidence/K-tools.log
 (( crc == 0 )) && [[ $out == *"FAIL: no pi log for L"* ]] && report "collect reports a missing Pi log and carries on" yes || report "collect reports a missing Pi log and carries on" no
-grep -qF 'tool todo_status {"id":"x", "force":true}' $log && report "opencode log has the subagent's dibs call" yes || report "opencode log has the subagent's dibs call" no
+grep -qF 'tool todo_status {"id":"x","force":true}' $log && report "opencode log has the subagent's dibs call" yes || report "opencode log has the subagent's dibs call" no
 grep -q todo_wait $log && report "opencode log leaves out other sessions" no || report "opencode log leaves out other sessions" yes
-[[ $out == *"FAIL: no force usage"* ]] && report "force in opencode code is caught" yes || report "force in opencode code is caught" no
+[[ $out == *"FAIL: no force usage"* ]] && report "force in an opencode call is caught" yes || report "force in an opencode call is caught" no
+sed -i '' 's/toolCalls/renamed/' $d/sub.json; out=$(collect)
+[[ $out == *"FAIL: no opencode log for K"* ]] && report "a changed export format fails, not passes" yes || report "a changed export format fails, not passes" no
 
 (( fails )) && { print "$fails case(s) failed"; exit 1; }
 print "all cases passed"

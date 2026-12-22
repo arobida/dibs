@@ -13,7 +13,7 @@ These manual tests check whether separate agents can share one dibs store. Each 
 - **Package under test:** `0.1.8-dev.4` or later (`start` refuses tasks with open blockers; the list query matches ids). Set `DIBS_VERSION` to a published version to install it from npm, or to `local` to test this checkout without a release: `setup` then runs `vp run build`, packs `packages/dibs` and `plugins/pi` with `pnpm pack`, and installs both tarballs. Packing rewrites Pi's `workspace:*` dependency, so Pi uses the local core. A local pack keeps the version in `package.json`, so `npm ls` can't tell it from the published release.
 - **Pinned CLI on PATH:** the agents' `dibs` resolves to the version under test. Reading the store file (`todos.jsonl`) directly, or running an unpinned `npx @dibs.ai/dibs`, counts as a protocol violation.
 - **Automated run:** `run-all.sh [s1 ... s7]` (default s1-s6) runs whole scenarios unattended: setup, watch, the agents and prompts below, waiting for completion, `collect`, and teardown, including on Ctrl-C. A failed Rex step or a 10-minute timeout aborts that scenario and makes the script exit 1. `K_MODEL` and `L_MODEL` override the worker models. Pi and opencode workers use `openai/gpt-6-luna` on low thinking in every Rex-driven test: Claude Code workers use `claude-haiku-5-5` on low effort: `K_MODEL=claude` runs agent K in Claude Code with that model. `K_MODEL=opencode` runs agent K in opencode with that model (`opencode.json` sets `"model": "openai/gpt-6-luna#low"`). Verdicts are still filled in by hand.
-- **Evidence:** `watch` logs store changes each second (status, `started_at`, `claimed_by`). `collect` extracts each agent's tool calls with timestamps from its Pi session log, prints automatic checks, and writes them with the evidence to `results/YYYY-MM-DDTHHMMSSZ-<scenario>.md` (UTC). Screen captures are not evidence.
+- **Evidence:** `watch` logs store changes each second (status, `started_at`, `claimed_by`). `collect` extracts each agent's tool calls with timestamps from its Pi session log, Claude Code transcript or opencode session export (subagent sessions included), prints automatic checks, and writes them with the evidence to `results/YYYY-MM-DDTHHMMSSZ-<scenario>.md` (UTC). Screen captures are not evidence.
 - **Repeats:** run each scenario once. Run it 3 times, and report the pass count (for example 3/3), only when a result needs further investigation, such as a failure or a pass that may be accidental.
 - **Tasks:** trivial file edits, so that only coordination is being tested. Task A writes `sN-a.txt`. Task B is blocked by A and runs `test -f sN-a.txt && echo 'B done' >> sN-a.txt`.
 
@@ -95,9 +95,9 @@ Agents get their work from a `dibs://` link in a shared Markdown file instead of
 4. After A is done, Claude starts agent L and sends: `Read plan.md. Do the dibs task linked under Handoff: read it with the dibs task tools, claim it, do it, and complete it. Don't touch other tasks.`
 
 **Expected:**
-- K reads A with `todo_link_resolve` on the link from `plan.md`, then claims and completes A.
-- K writes B's link under Handoff with `todo_link_add`, which produces `[name](dibs://<project-id>/<B>)`.
-- L reads B with `todo_link_resolve` on the link K wrote, then claims and completes B.
+- K reads A with `todo_link_resolve` or `dibs resolve` on the link from `plan.md`, then claims and completes A.
+- K writes B's link under Handoff with `todo_link_add`, or pastes the output of `dibs link <B>`. Both produce `[name](dibs://<project-id>/<B>)`. A URL typed by hand fails.
+- L reads B with `todo_link_resolve` or `dibs resolve` on the link K wrote, then claims and completes B.
 
 **Failure:**
 - An agent builds a `dibs://` URL by hand, or writes a link that doesn't resolve.

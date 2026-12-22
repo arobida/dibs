@@ -28,7 +28,7 @@
 - `scope` and `migrate` wait for a running sync, and `sync` stops when the store was moved or deleted, so a move no longer duplicates tasks in Things.
 - A store with fields written by a newer dibs can be read but not changed, and `doctor` warns about it.
 - `vp run release` and `vp run bump` read the npm and JSR tokens from deadbolt (`.env.tpl`) instead of the macOS Keychain. Store them as deadbolt items `npm-token` and `jsr-token`.
-- `dibs prime` prints the workflow rule and up to 10 ready tasks; `--hook-json` wraps them for a Claude Code SessionStart hook. The Claude Code plugin runs it on startup, resume and compact, and `doctor` checks the hook is installed.
+- `dibs prime` prints the workflow rule and up to 10 ready tasks; `--hook-json` wraps them for a Claude Code SessionStart hook. The Claude Code plugin runs it on startup, resume and compact, and `doctor` checks the hook is installed. It also says how to read and write `dibs://` links.
 - Breaking: dibs no longer reads `.pi-do/` or `~/.pi-do/`. Rename the folder to `.dibs/` (or `~/.dibs/`) to keep its tasks.
 - `dibs setup <agent> --remove` undoes setup: it deletes the dibs skill and the `dibs` MCP entry and keeps other servers. It needs `--yes` or `--dry-run`.
 - Release docs list which agent plugins npm/CI publish, and which ship only as versioned manifests or setup copies. Stable GitHub Releases attach a Claude Code `build:agent` tarball. `dibs setup opencode` states that the TUI panel still needs a manual `cli.json` `plugins` entry.

@@ -43,6 +43,8 @@ setup)
     cp -R $ROOT/src/plugins/claude-code $ROOT/claude-plugin && cp -R $ROOT/pkg/node_modules/@dibs.ai/dibs/skills $ROOT/claude-plugin/
   fi
   printf '{"mcpServers":{"dibs":{"command":"%s/bin/dibs","args":["mcp"]}}}\n' $ROOT > $ROOT/claude-plugin/.mcp.json
+  # The session hook too: @latest may lack the command under test.
+  sed -i '' "s#npx -y @dibs.ai/dibs@latest#$ROOT/bin/dibs#" $ROOT/claude-plugin/hooks/hooks.json
   printf 'export DIBS_TRUST=1 DIBS_HOME=%s\nexport PATH=%s/bin:$PATH\n' $ROOT/home $ROOT > $ROOT/env.sh
   mk() { DIBS_SESSION=orchestrator pdibs create "$@" | sed -E 's/^Created task ([^ ]+).*/\1/'; }
   if [[ $N == s7 ]]; then  # demo: dibs demo makes the work folder, tasks, plan.md and links, and prints the prompts
@@ -74,7 +76,7 @@ collect)
       [[ -z $f ]] && { echo "FAIL: no claude log for $name"; continue; }
       # Same line shape as Pi's; the plugin's mcp__plugin_..__ prefix is dropped so checks match tool names.
       jq -r 'select(.type=="assistant" or .type=="user") | .timestamp as $t | .message as $m | (if ($m.content|type)=="string" then [{type:"text",text:$m.content}] else ($m.content // []) end)[] |
-        "\($t) " + (if .type=="tool_use" then "assistant tool \(.name|sub("^mcp__.*__";"")) \(.input|tostring)" elif .type=="tool_result" then "toolResult \(.content|tostring)" else "\($m.role) \(.text // "")" end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
+        "\($t) " + (if .type=="tool_use" then "assistant tool \(.name|sub("^mcp__.*__";"")) \(.input|tostring)" elif .type=="tool_result" then "toolResult \(.content|tostring)" else "\($m.role) \(.text // "")" end | gsub("\n";" ") | .[0:1000])' $f > $E/$name-tools.log
       continue
     fi
     if [[ "$(cat $ROOT/agents/$name.kind 2>/dev/null)" == opencode ]]; then
@@ -85,7 +87,7 @@ collect)
     [[ -z $f ]] && { echo "FAIL: no pi log for $name"; continue; }
     logs+=$f
     jq -r 'select(.type=="message") | .timestamp as $t | .message as $m | (if ($m.content|type)=="string" then [{text:$m.content}] else ($m.content // []) end)[] |
-      "\($t) \($m.role) " + (if .name then "tool \(.name) \(.arguments|tostring)" else (.text // "") end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
+      "\($t) \($m.role) " + (if .name then "tool \(.name) \(.arguments|tostring)" else (.text // "") end | gsub("\n";" ") | .[0:1000])' $f > $E/$name-tools.log
   done
   ok() { if eval "$1"; then echo "PASS: $2"; else echo "FAIL: $2"; fi; }
   if [[ $N == s4 ]]; then  # no agent K: A stays open and B must never start
@@ -109,8 +111,8 @@ collect)
   if [[ -f $W/plan.md ]]; then  # scenario 5: task links in a Markdown file
     cp $W/plan.md $E/
     ok 'grep -qE "\]\(dibs://[^/]+/$B\)" $W/plan.md' "plan.md has a Markdown dibs:// link to B"
-    ok '[[ $(grep -cE "tool todo_link_resolve .*dibs://" $E/*-tools.log /dev/null | awk -F: "{s+=\$NF} END {print s}") -ge 2 ]]' "todo_link_resolve called on a dibs:// link at least twice"
-    ok 'grep -qE "tool todo_link_add " $E/*-tools.log /dev/null' "todo_link_add used to write the link"
+    ok '[[ $(grep -cE "tool (todo_link_resolve|(Bash|bash|shell) .*dibs( --json)? resolve) .*dibs://" $E/*-tools.log /dev/null | awk -F: "{s+=\$NF} END {print s}") -ge 2 ]]' "dibs:// links read with todo_link_resolve or dibs resolve at least twice"
+    ok 'grep -qE "tool (todo_link_add .*$B|(Bash|bash|shell) .*dibs( --json)? link (--id )?$B)" $E/*-tools.log /dev/null' "link to B made with todo_link_add or dibs link, not typed by hand"
   fi
   if [[ $N == s7 ]]; then
     cp $W/{demo.html,art.txt,style.css} $E/ 2>/dev/null || true

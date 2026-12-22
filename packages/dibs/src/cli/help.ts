@@ -18,7 +18,7 @@ Commands:
   import, export           Read or write todo.txt
   demo, sync, panel, wait  Demo folder, adapter sync, panel text, block on tasks
   prime                    Session context: workflow note plus ready tasks (--hook-json)
-  link, resolve            Make or follow dibs:// links
+  link, resolve            Print or read a dibs:// link (never type or edit one by hand)
   mcp                      Serve task tools over MCP (stdio or --http)
   scope, migrate           Move store scope or project folder (.dibs|.agents/dibs)
   task <verb> …            Alias for list/ready/create/start/complete/edit/wait (MCP: todo_*)

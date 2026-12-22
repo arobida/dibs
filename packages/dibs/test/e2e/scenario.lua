@@ -136,6 +136,8 @@ end
 function cmds.teardown()
   cmds.screens()
   for _, name in ipairs(agents()) do pcall(L.close, read(AG .. "/" .. name):match("^(%S+)")) end
+  -- opencode's background service owns its MCP servers, so they outlive the tab. pkill exits 1 when there are none.
+  rex.exec({ "pkill", "-f", "^node " .. ROOT:gsub("[%.%+%[%]%(%)]", "\\%0") .. "/bin/dibs mcp$" })
   L.trust("remove", ROOT)
 end
 
