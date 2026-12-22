@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { agentChecks, detectAgent, isDibsMcpCommand } from "../src/core/agent-verification.ts";
+import { agentChecks, detectAgent, agentFromClient, isDibsMcpCommand } from "../src/core/agent-verification.ts";
 import { doctor } from "../src/core/doctor.ts";
 let cwd: string;
 beforeEach(() => {
@@ -78,4 +78,9 @@ test("CLI validates override before init writes and returns one JSON document wi
  const data = JSON.parse(result.stdout); expect(data.agentInstruction).toContain("consent"); expect(data.agentInstruction).toContain("dibs init --agent pi --install-agent");
  expect(JSON.stringify(data.doctor)).toContain("for pi");
  const standalone = JSON.parse(run("doctor", "--agent=cursor", "--json").stdout); expect(JSON.stringify(standalone)).toContain("for cursor");
+});
+
+test("agentFromClient maps MCP client names to hosts", () => {
+	expect(["claude-code", "codex-mcp-client", "cursor-vscode", "cursor", "opencode", "pi", "pip", "claude-ai", undefined].map(agentFromClient))
+		.toEqual(["claude-code", "codex", "cursor", "cursor", "opencode", "pi", undefined, undefined, undefined]);
 });

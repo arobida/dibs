@@ -78,7 +78,7 @@ try {
 			global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
 			query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" },
 			name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" },
-			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" }, remove: { type: "boolean" }, "hook-json": { type: "boolean" },
+			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" }, remove: { type: "boolean" }, "hook-json": { type: "boolean" }, http: { type: "boolean" },
 		},
 	});
 	if (v.version) { console.log(version); process.exit(0); }
@@ -225,7 +225,7 @@ try {
 		console.log(v.json ? JSON.stringify(report) : doctorText(report));
 		process.exit(report.ok ? 0 : 1);
 	}
-	if (cmd === "mcp") await (await import("./mcp.ts")).serveMcp(ctx);
+	if (cmd === "mcp") await (await import("./mcp.ts")).serveMcp(ctx, v.http ? { port: Number(arg ?? 7531) } : {});
 	else if (cmd === "link") {
 		const id = needArg("id", "dibs link <id>", "List ids: dibs ready --json");
 		const text = link(ctx, id);
@@ -306,7 +306,7 @@ try {
 		else if (cmd === "create") {
 			const name = needArg("name", `dibs create --name "<name>"`, `Or: dibs create "<name>"`);
 			checkName(name);
-			out(formatResult(await createTask(file(), { name, description: v.description, parent: v.parent, blockedBy: splitIds(v["blocked-by"]), createdBy: agentName(), claim: cliClaim, human: who ?? await ghUser(ctx) ?? "", idempotencyKey: v["idempotency-key"] }), json));
+			out(formatResult(await createTask(file(), { name, description: v.description, parent: v.parent, blockedBy: splitIds(v["blocked-by"]), createdBy: agentName(), claim: cliClaim, human: who, idempotencyKey: v["idempotency-key"] }), json));
 		}
 		else if (cmd === "edit") {
 			if (!v.name && v.description === undefined && v["blocked-by"] === undefined && v.human === undefined) throw new Error("edit needs --name, --description, --blocked-by or --human\n  List ids: dibs list --json");

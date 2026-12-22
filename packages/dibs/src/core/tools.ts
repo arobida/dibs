@@ -5,7 +5,7 @@ import { completeTask, createTask, editTask, listTasks, readyTasks, startTask, w
 import { formatResult } from "./format.ts";
 import type { Ctx } from "./ctx.ts";
 
-// Tool and parameter descriptions shared by the MCP server (zod) and the Pi extension (typebox).
+// Tool and parameter descriptions shared by the MCP server (arktype) and the Pi extension (typebox).
 export const descriptions = {
 	list: "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).",
 	create: "Create a task. Returns its id.",
@@ -25,7 +25,7 @@ export const descriptions = {
 	blockedBy: "Ids (or unique prefixes) of tasks that must complete first",
 	newName: "New task name",
 	newDescription: "New task details",
-	createHuman: "GitHub user in the loop; \"me\" for the current user; default: the current user",
+	createHuman: "Set only when the user asks for a task for a person (a decision or goal), not for agent work; GitHub user, \"me\" for the current user",
 	idempotencyKey: "Retry-safe key: a repeat create with the same key returns the existing task instead of a duplicate",
 	editHuman: "GitHub user in the loop; \"me\" for the current user; \"\" clears it",
 	editBlockedBy: "Replaces the blocker list; [] clears it",
@@ -75,7 +75,7 @@ export async function runTool(ctx: Ctx, action: string, params: Record<string, a
 	}
 	const who = { claim: o.claim, force: !!force };
 	let r;
-	if (action === "create") r = await createTask(file, { name, description, parent, blockedBy, createdBy: o.creator, claim: o.claim, human: human || (await user() ?? ""), idempotencyKey: p.idempotency_key });
+	if (action === "create") r = await createTask(file, { name, description, parent, blockedBy, createdBy: o.creator, claim: o.claim, human: human || undefined, idempotencyKey: p.idempotency_key });
 	else if (action === "edit") r = await editTask(file, id, { name, description, human, blockedBy });
 	else if (action !== "status") throw new Error(`Unknown action: ${action}`);
 	else if (p.status === "completed") r = await completeTask(file, id, { ...who, result: result || "Completed", completedBy: o.creator });

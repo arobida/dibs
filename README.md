@@ -129,7 +129,7 @@ Each task is one JSON object per line:
 | `claimed_by` | Owner of a started task: `cli:<name>` for the CLI, `<session>:<pid>` for Pi and MCP; never synced or exported |
 | `created_by` | Agent name, or `@user` for a human |
 | `completed_by` | Agent name that completed the task, in the same form as `created_by` |
-| `human` | GitHub username of the human in the loop; `create` defaults it to you |
+| `human` | GitHub username of the person a task is for (a goal or decision); unset on agent work |
 
 `+projects`, `@contexts` and other `key:value` tags stay in `name`. The schema is `Task` in [`packages/dibs/src/core/todo.ts`](packages/dibs/src/core/todo.ts).
 
@@ -161,7 +161,7 @@ The project's `config.json` holds its id and its settings, and stays in the proj
 
 | Key | Value |
 |---|---|
-| `adapters` | Options for `things`: `sync` (boolean) and `human` (`"me"` or a GitHub username; only tasks with that `human` sync, and tasks with no human stay local) |
+| `adapters` | Options for `things`: `sync` (boolean) and `human` (`"me"`, the default, or a GitHub username; only tasks with that `human` sync, and tasks with no human stay local) |
 | `scope` | `project` (default), `global` or `temp`; read only from the global config or `DIBS_SCOPE` |
 | `file` | An explicit todos file that overrides `scope`; `~/` expands, and relative paths resolve from the working directory |
 
@@ -183,7 +183,7 @@ Legacy `adapters.dex` configuration is still accepted, but enabling its `sync` s
 
 ## Adapters
 
-The Things 3 adapter syncs the dibs store both ways with Things. Todoist is not implemented. Pi and the MCP server sync every enabled adapter before each task list and after each change; the CLI syncs only on `dibs sync`. When another process is already syncing an adapter, the new run skips it instead of waiting. Each README covers connecting, synced fields and limits:
+The Things 3 adapter syncs your human tasks both ways with Things; agent tasks never appear there. Todoist is not implemented. Pi and the MCP server sync every enabled adapter before each task list and after each change; the CLI syncs only on `dibs sync`. When another process is already syncing an adapter, the new run skips it instead of waiting. Each README covers connecting, synced fields and limits:
 
 - [Things 3](packages/dibs/src/core/adapters/things/README.md)
 

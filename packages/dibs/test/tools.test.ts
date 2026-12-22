@@ -18,20 +18,21 @@ async function withStore<T>(fn: (t: (action: string, p: Record<string, any>, opt
 	try { return await fn((a, p, opts) => runTool({ cwd: dir, trusted: () => true, sessionId: () => "s", exec: async () => ({ code: 1, stdout: "", stderr: "" }) } as any, a, p, { ...o, ...opts }), process.env.DIBS_FILE); }
 	finally { for (const [k, v] of [["DIBS_FILE", prev[0]], ["DIBS_USER", prev[1]]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v; rmSync(dir, { recursive: true, force: true }); }
 }
-test("create drops an empty description, defaults human to the current user and returns the task", () => withStore(async (t, file) => {
+test("create drops an empty description, leaves human unset and returns the task", () => withStore(async (t, file) => {
 	const { text, task } = await t("create", { name: "n", description: "" });
 	expect(text).toContain("no description");
-	expect(task).toMatchObject({ name: "n", human: "octo", created_by: "me-agent" });
+	expect(task).toMatchObject({ name: "n", created_by: "me-agent" });
+	expect(task!.human).toBeUndefined();
 	expect(JSON.parse(await runFile(file, ["list"]))[0].id).toBe(task!.id);
 }));
 test("create: human \"\" means not given; human and idempotency_key pass through", () => withStore(async (t) => {
-	expect((await t("create", { name: "a", human: "" })).task!.human).toBe("octo");
+	expect((await t("create", { name: "a", human: "" })).task!.human).toBeUndefined();
 	const b = await t("create", { name: "b", human: "bob", idempotency_key: "k1" });
 	expect(b.task).toMatchObject({ human: "bob", idempotency_key: "k1" });
 	expect((await t("create", { name: "b", human: "bob", idempotency_key: "k1" })).text).toContain("Already created");
 }));
 test("human me resolves via DIBS_USER and filters list", () => withStore(async (t) => {
-	await t("create", { name: "mine", description: "" });
+	await t("create", { name: "mine", description: "", human: "me" });
 	await t("create", { name: "theirs", description: "", human: "bob" });
 	expect(JSON.parse((await t("list", { human: "me" })).text).map((x: any) => x.name)).toEqual(["mine"]);
 }));

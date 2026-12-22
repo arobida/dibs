@@ -1,9 +1,11 @@
-import { expect, test } from "vite-plus/test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { expect, test, vi } from "vite-plus/test";
+import { spawn } from "node:child_process";
+import { createServer, type AddressInfo } from "node:net";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 test("mcp server exposes the six task tools", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "dibs-mcp-"));
@@ -32,4 +34,40 @@ test("mcp server exposes the six task tools", async () => {
 		expect(JSON.parse(text(await client.callTool({ name: "todo_wait", arguments: { ids: [id] } }))).done[0].id).toBe(id);
 		expect((await client.callTool({ name: "todo_edit", arguments: { id } })).isError).toBe(true);
 	} finally { await client.close(); rmSync(dir, { recursive: true, force: true }); }
+}, 30000);
+
+test("mcp server labels tasks with the client's name", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "dibs-mcp-"));
+	const env: Record<string, string> = { ...process.env as Record<string, string>, DIBS_HOME: dir, DIBS_TRUST: "1", DIBS_SCOPE: "project" };
+	// Clear env detection so only clientInfo can produce the label.
+	for (const k of ["DIBS_AGENT", "CLAUDECODE", "AI_AGENT", "PI_CODING_AGENT", "CODEX_THREAD_ID"]) delete env[k];
+	const client = new Client({ name: "claude-code", version: "0" });
+	await client.connect(new StdioClientTransport({ command: "node", args: [join(import.meta.dirname, "../src/cli/index.ts"), "mcp"], cwd: dir, env }));
+	try {
+		await client.callTool({ name: "todo_create", arguments: { name: "who", description: "" } });
+		const file = readdirSync(dir, { recursive: true, encoding: "utf8" }).find((f) => f.endsWith(".jsonl") && readFileSync(join(dir, f), "utf8").includes('"who"'))!;
+		const task = readFileSync(join(dir, file), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((t) => t.name === "who");
+		expect(task.created_by).toBe("claude-code");
+	} finally { await client.close(); rmSync(dir, { recursive: true, force: true }); }
+}, 30000);
+
+test("mcp http mode labels tasks from per-request clientInfo", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "dibs-mcp-"));
+	const env: Record<string, string> = { ...process.env as Record<string, string>, DIBS_HOME: dir, DIBS_TRUST: "1", DIBS_SCOPE: "project" };
+	for (const k of ["DIBS_AGENT", "CLAUDECODE", "AI_AGENT", "PI_CODING_AGENT", "CODEX_THREAD_ID"]) delete env[k];
+	const port = await new Promise<number>((resolve) => {
+		const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address() as AddressInfo; s.close(() => resolve(port)); });
+	});
+	const proc = spawn("node", [join(import.meta.dirname, "../src/cli/index.ts"), "mcp", "--http", String(port)], { cwd: dir, env, stdio: "ignore" });
+	try {
+		const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+			name: "todo_create", arguments: { name: "who", description: "" },
+			_meta: { "io.modelcontextprotocol/clientInfo": { name: "codex", version: "1" } },
+		} });
+		const res = await vi.waitFor(() => fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", body, headers: { "content-type": "application/json", accept: "application/json, text/event-stream" } }), { timeout: 10000 });
+		expect(await res.text()).toContain("Created task");
+		const file = readdirSync(dir, { recursive: true, encoding: "utf8" }).find((f) => f.endsWith(".jsonl") && readFileSync(join(dir, f), "utf8").includes('"who"'))!;
+		const task = readFileSync(join(dir, file), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((t) => t.name === "who");
+		expect(task.created_by).toBe("codex");
+	} finally { proc.kill(); rmSync(dir, { recursive: true, force: true }); }
 }, 30000);

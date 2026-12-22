@@ -7,6 +7,11 @@ import { parseJsonc } from "./store.ts";
 import { agentHosts, hosts, type AgentHost } from "./agents.ts";
 export { agentHosts, type AgentHost };
 const known = (value: string | undefined): value is AgentHost => (agentHosts as readonly string[]).includes(value ?? "");
+export function agentFromClient(name: string | undefined): AgentHost | undefined {
+	if (name?.includes("codex")) return "codex";
+	if (name === "cursor-vscode") return "cursor";
+	return known(name) ? name : undefined;
+}
 export function detectAgent(override?: string): AgentHost | undefined {
 	if (override !== undefined) {
 		if (!known(override)) throw new Error("Unsupported agent; use --agent pi|claude-code|codex|opencode|cursor");

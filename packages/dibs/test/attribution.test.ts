@@ -32,10 +32,12 @@ test("created_by and human round trip through JSONL and todo.txt", async () => {
 
 test("CLI create records DIBS_AGENT and DIBS_USER; list --human filters", () => {
 	const cwd = mkdtempSync(join(tmpdir(), "dibs-attr-"));
-	run(cwd, { DIBS_AGENT: "codex", DIBS_USER: "alice" }, "create", "mine");
+	run(cwd, { DIBS_AGENT: "codex", DIBS_USER: "alice" }, "create", "mine", "--human", "me");
+	run(cwd, { DIBS_USER: "alice" }, "create", "agentwork");
 	run(cwd, { DIBS_USER: "alice" }, "create", "theirs", "--human", "bob");
 	const all = JSON.parse(run(cwd, {}, "list", "--json"));
 	expect(all.find((t: any) => t.name === "mine")).toMatchObject({ created_by: "codex", human: "alice" });
+	expect(all.find((t: any) => t.name === "agentwork").human).toBeUndefined();
 	const mine = run(cwd, { DIBS_USER: "alice" }, "list", "--human", "me");
 	expect(mine).toContain("mine @alice");
 	expect(mine).not.toContain("theirs");

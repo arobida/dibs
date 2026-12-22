@@ -34,5 +34,5 @@ test("src/core never resolves into agents or src/cli", () => {
 });
 
 test("src/cli imports only src/core, node and the MCP SDK", () => {
-	for (const f of ts("src/cli")) for (const i of imports(f)) expect([f, i.startsWith("node:") || i.startsWith("@modelcontextprotocol/") || i === "zod" || /^\.\.\/core\//.test(i) || i === "./mcp.ts" || i === "./help.ts"]).toEqual([f, true]);
+	for (const f of ts("src/cli")) for (const i of imports(f)) expect([f, i.startsWith("node:") || i.startsWith("@modelcontextprotocol/") || i === "arktype" || i === "hono" || i.startsWith("@hono/") || /^\.\.\/core\//.test(i) || i === "./mcp.ts" || i === "./help.ts"]).toEqual([f, true]);
 });

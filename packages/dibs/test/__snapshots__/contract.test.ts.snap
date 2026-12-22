@@ -20,7 +20,7 @@ $ todo_create {"name":"x","description":"","parent":"nope"} [isError]
 Task not found: nope
 
 $ todo_list {}
-[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"},{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":null,"parent":"ID2","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"tester","blocked_by":["ID2"]}]
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"},{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":null,"parent":"ID2","created_session":"mcp-contract:<PID>","created_by":"claude-code","blocked_by":["ID2"]}]
 
 $ todo_list {"ready":true}
 [{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"}]
@@ -35,7 +35,7 @@ $ todo_list {"human":"bob"}
 [{"id":"ID2","name":"alpha","completed":false,"created":"<DATE>","started_at":null,"description":"first","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"bob","idempotency_key":"k1"}]
 
 $ todo_list {"human":"me"}
-[{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":null,"parent":"ID2","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"tester","blocked_by":["ID2"]}]
+No tasks match human "me". A query is case-insensitive plain text matched against each task's id, name and description; pass an array to match any of several (e.g. ["ID4", "ID5"]). Words like OR are matched literally.
 
 $ todo_status {"id":"ID3","status":"started"} [isError]
 Task ID3 is blocked by open task(s) ID2; wait for them (todo_wait / dibs wait ID2), then start again
@@ -80,7 +80,7 @@ $ todo_list {"ready":true}
 [{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null}]
 
 $ todo_list {}
-[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","result":"Completed","created_session":"mcp-contract:<PID>","created_by":"claude-code","completed_by":"claude-code","human":"carol","idempotency_key":"k1"},{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":"<TS>","parent":"ID2","claimed_by":"mcp-contract:<PID>","created_session":"mcp-contract:<PID>","created_by":"claude-code","human":"tester","blocked_by":["ID2"]}]
+[{"id":"ID1","name":"Hello World","completed":false,"created":"<DATE>","started_at":null},{"id":"ID2","name":"alpha2","completed":true,"created":"<DATE>","completed_date":"<DATE>","started_at":"<TS>","description":"d2","result":"Completed","created_session":"mcp-contract:<PID>","created_by":"claude-code","completed_by":"claude-code","human":"carol","idempotency_key":"k1"},{"id":"ID3","name":"beta","completed":false,"created":"<DATE>","started_at":"<TS>","parent":"ID2","claimed_by":"mcp-contract:<PID>","created_session":"mcp-contract:<PID>","created_by":"claude-code","blocked_by":["ID2"]}]
 
 $ todo_link {"id":"ID2"}
 [alpha2](dibs://<UUID>/ID2)

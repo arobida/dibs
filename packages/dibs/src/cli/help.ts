@@ -18,7 +18,7 @@ Commands:
   demo, sync, panel, wait  Demo folder, adapter sync, panel text, block on tasks
   prime                    Session context: workflow note plus ready tasks (--hook-json)
   link, resolve            Make or follow dibs:// links
-  mcp                      Serve task tools over MCP (stdio)
+  mcp                      Serve task tools over MCP (stdio or --http)
   scope, migrate           Move store scope or project folder (.dibs|.agents/dibs)
   task <verb> …            Alias for list/ready/create/start/complete/edit/wait (MCP: todo_*)
 
@@ -199,12 +199,14 @@ Examples:
   dibs wait --id tmpj-31cbf7 --timeout 30
   dibs task wait --id tmpj-31cbf7 --json`,
 
-	mcp: `usage: dibs mcp
+	mcp: `usage: dibs mcp [--http [port]]
 
-Serve the task tools over MCP (stdio).
+Serve the task tools over MCP (stdio), or Streamable HTTP on 127.0.0.1 at /mcp
+with --http (default port 7531).
 
 Examples:
-  dibs mcp`,
+  dibs mcp
+  dibs mcp --http 7531`,
 
 	scope: `usage: dibs scope [project|global] [--target project|global] [--yes] [--dry-run] [--json]
 

@@ -1,14 +1,15 @@
 import { expect, test, vi } from "vite-plus/test";
 
-// Capture the zod shapes the MCP server registers, without starting a stdio transport.
-const captured = vi.hoisted(() => ({ zod: {} as Record<string, Record<string, any>> }));
-vi.mock("@modelcontextprotocol/sdk/server/mcp.js", () => ({
+// Capture the arktype schemas the MCP server registers, without starting a stdio transport.
+const captured = vi.hoisted(() => ({ zod: {} as Record<string, any> }));
+vi.mock("@modelcontextprotocol/server", () => ({
 	McpServer: class {
 		registerTool(name: string, config: any) { captured.zod[name] = config.inputSchema; }
 		async connect() {}
 	},
+	WebStandardStreamableHTTPServerTransport: class {},
 }));
-vi.mock("@modelcontextprotocol/sdk/server/stdio.js", () => ({ StdioServerTransport: class {} }));
+vi.mock("@modelcontextprotocol/server/stdio", () => ({ StdioServerTransport: class {} }));
 vi.mock("@earendil-works/pi-tui", () => ({ truncateToWidth: (text: string) => text, Text: class { t = ""; setText(t: string) { this.t = t; } render() { return [this.t]; } } }));
 vi.mock("@earendil-works/pi-coding-agent", () => ({ getAgentDir: () => `${process.env.HOME}/.pi/agent` }));
 
@@ -26,8 +27,8 @@ extension({
 	appendEntry() {},
 } as any);
 
-// Field name -> required? For zod, a field is required unless it is optional.
-const zodFields = (shape: Record<string, any>) => Object.fromEntries(Object.entries(shape).map(([k, s]) => [k, !s.isOptional()]));
+// Field name -> required?, from the arktype schema's JSON schema.
+const zodFields = (schema: any) => { const j = schema.toJsonSchema(); return typeboxFields(j); };
 // For typebox, the object's `required` array lists the required keys.
 const typeboxFields = (schema: any) => Object.fromEntries(Object.keys(schema.properties).map(k => [k, (schema.required ?? []).includes(k)]));
 
@@ -40,7 +41,7 @@ test("pi and mcp expose the same todo_* tools", () => {
 });
 
 for (const name of Object.keys(piTools)) {
-	test(`${name} has the same fields and required fields in mcp (zod) and pi (typebox)`, () => {
+	test(`${name} has the same fields and required fields in mcp (arktype) and pi (typebox)`, () => {
 		expect(zodFields(captured.zod[name]!)).toEqual(typeboxFields(piTools[name]));
 	});
 }

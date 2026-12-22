@@ -33,13 +33,13 @@ test("sync clears started_at when the remote clears it", async () => {
 	const adapter = { name: "fake", list: async () => [...remote.values()].map((t) => ({ ...t })), update: async (id: string, patch: any) => { Object.assign(remote.get(id), patch); },
 		create: async (t: any) => { const id = `r${n++}`; remote.set(id, { ...t, id }); return id; } };
 	try {
-		await runFile(file, ["create", "started"]);
+		await runFile(file, ["create", "started", "--human", "u"]);
 		const id = JSON.parse(await runFile(file, ["list"]) as string)[0].id;
 		await runFile(file, ["start", id]);
-		await sync(file, dir, adapter);
+		await sync(file, dir, adapter, "u");
 		expect(remote.get([...remote.keys()][0]).started_at).toBeTruthy();
 		remote.get([...remote.keys()][0]).started_at = null;
-		await expect(sync(file, dir, adapter)).resolves.toBeUndefined();
+		await expect(sync(file, dir, adapter, "u")).resolves.toBeUndefined();
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0].started_at).toBeNull();
 	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
