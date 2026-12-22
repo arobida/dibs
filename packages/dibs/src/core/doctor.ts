@@ -80,7 +80,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		const paths = [...(failedPath ? [failedPath] : []), join(localDir(projectRoot(ctx.cwd)), "config.json"), join(dibsHome(), "config.json"), join(dibsHome(), "projects", "projects.jsonl")];
 		add("config", "error", `Configuration or scope invalid or unreadable; check ${paths.join(", ")} and DIBS_SCOPE. For uninitialized storage run dibs init.`);
 	}
-	if (ctx.trusted()) linkChecks(projectRoot(ctx.cwd), add);
+	if (ctx.trusted()) linkChecks(projectRoot(ctx.cwd), ctx, add);
 	report.ok = !checks.some((c) => c.status === "error");
 	return report;
 }
@@ -92,7 +92,7 @@ export const doctorText = (report: DoctorReport): string => [
 ].join("\n");
 
 // Like LLP's ref-check: every dibs:// link in tracked files should still resolve to an open task.
-function linkChecks(root: string, add: (name: string, status: DoctorCheck["status"], message: string) => void): void {
+function linkChecks(root: string, ctx: Ctx, add: (name: string, status: DoctorCheck["status"], message: string) => void): void {
 	let out: string;
 	try { out = execFileSync("git", ["grep", "-nIoE", "dibs://[A-Za-z0-9_-]+/[A-Za-z0-9_-]+"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); }
 	catch (e: any) { return add("links", "pass", e.status === 1 ? "No dibs:// links in tracked files." : "Not a git repository; dibs:// links not checked."); }
@@ -100,7 +100,7 @@ function linkChecks(root: string, add: (name: string, status: DoctorCheck["statu
 	const lines = out.trim().split("\n");
 	for (const line of lines) {
 		const url = line.slice(line.indexOf("dibs://"));
-		try { if (/\nState: completed\n/.test(resolveLink(url))) bad.push(`${line}: task completed`); }
+		try { if (/\nState: completed\n/.test(resolveLink(url, ctx))) bad.push(`${line}: task completed`); }
 		catch (e: any) { bad.push(`${line}: ${e.message}`); }
 	}
 	add("links", bad.length ? "warn" : "pass", bad.length ? `Stale dibs:// links:\n  ${bad.join("\n  ")}` : `${lines.length} dibs:// link(s) resolve to open tasks.`);

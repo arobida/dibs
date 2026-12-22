@@ -99,7 +99,7 @@ test("resolveLink accepts link's Markdown output and doctor flags stale links", 
   const id = /Created task (\S+)/.exec(await runFile(file, ["create", "Linked"]))![1];
   const md = link(ctx, id);
   expect(resolveLink(md)).toContain("Linked");
-  expect(() => resolveLink(`x ${md}`)).toThrow("Invalid dibs URL");
+  expect(() => resolveLink(`${md} x`)).toThrow("Invalid dibs URL");
   execFileSync("git", ["init", "-q"], { cwd });
   writeFileSync(join(cwd, "a.ts"), `// @ref ${md.match(/\((.+)\)/)![1]} - reason\n// dibs://nope/x\n`);
   execFileSync("git", ["add", "a.ts"], { cwd });

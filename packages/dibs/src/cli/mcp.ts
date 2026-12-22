@@ -14,9 +14,6 @@ import { panel } from "../core/panel.ts";
 import type { Ctx } from "../core/ctx.ts";
 
 export async function serveMcp(ctx: Ctx, opts: { port?: number } = {}) {
-const session = process.env.DIBS_SESSION ?? randomUUID();
-const claim = () => `${session}:${process.pid}`;
-
 // Sync failures go to stderr only; stdout is the protocol.
 async function sync() {
 	try {
@@ -25,7 +22,14 @@ async function sync() {
 	} catch (e) { console.error(`sync failed: ${e}`); }
 }
 
+const S = (desc: string) => type("string").describe(desc);
+const Id = S(d.id);
+function createServer() {
+const session = process.env.DIBS_SESSION ?? randomUUID();
+const claim = () => `${session}:${process.pid}`;
 async function act(server: McpServer, action: string, p: Record<string, any>, c: any, signal?: AbortSignal): Promise<string> {
+	// Each HTTP request is a new session, so a claim made here could never be completed by the same client.
+	if (action === "status" && opts.port !== undefined && !process.env.DIBS_SESSION) throw new Error("todo_status over HTTP needs DIBS_SESSION: start the server with DIBS_SESSION set (clients then share that owner), or use stdio");
 	// clientInfo is self-reported: a label only, never used for permissions.
 	// The SDK lifts the per-request `_meta` envelope (stateless clients) onto `mcpReq.envelope`.
 	const metaName = c.mcpReq.envelope?.[CLIENT_INFO_META_KEY]?.name;
@@ -34,9 +38,6 @@ async function act(server: McpServer, action: string, p: Record<string, any>, c:
 	return (await runTool(ctx, action, p, { creator, claim: claim(), sync, signal })).text;
 }
 
-const S = (desc: string) => type("string").describe(desc);
-const Id = S(d.id);
-function createServer() {
 const server = new McpServer({ name: "dibs", version });
 const tool = (name: string, description: string, shape: Record<string, any>, action = name.slice(5)) => server.registerTool(name, { description, inputSchema: type(shape) }, async (params: any, c: any) => {
 	try { return { content: [{ type: "text" as const, text: await act(server, action, { ...params }, c) }] }; }

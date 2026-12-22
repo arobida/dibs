@@ -55,7 +55,7 @@ export type ToolOpts = { creator: string; claim: string; sync: () => Promise<voi
 export async function runTool(ctx: Ctx, action: string, params: Record<string, any>, o: ToolOpts): Promise<{ text: string; task?: Task }> {
 	if (action === "link") return { text: link(ctx, params.id) };
 	if (action === "link_add") return { text: await addLink(ctx, params.id, params.file, params.heading) };
-	if (action === "resolve") return { text: resolveLink(params.url) };
+	if (action === "resolve") return { text: resolveLink(params.url, ctx) };
 	const file = openStore(ctx).file;
 	if (action === "wait") return { text: JSON.stringify(await waitTasks(file, params.ids, { timeoutMs: (params.timeout_seconds ?? 600) * 1000, signal: o.signal })) };
 	const p = { ...params };

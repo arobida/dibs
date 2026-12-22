@@ -11,6 +11,7 @@ const setup = () => {
 	const base = mkdtempSync(`${tmpdir()}/dibs-busy-`), file = `${base}/t.jsonl`, lock = join(base, "sync", "fake.jsonl.lock");
 	mkdirSync(join(base, "sync"));
 	writeFileSync(lock, `${process.pid}:x`);
+	writeFileSync(file, "");
 	let calls = 0;
 	const adapter = { name: "fake", list: async () => { calls++; return []; }, create: async () => "", update: async () => {} };
 	return { base, file, lock, adapter, calls: () => calls };

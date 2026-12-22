@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { type Task, toTask } from "../todo.ts";
 import { randomUUID } from "node:crypto";
 import { readJsonl, withLock } from "../util.ts";
@@ -29,8 +29,12 @@ const fields = ["name", "description", "completed", "started_at", "result", "par
 // Deletions are never propagated: a task missing on one side just stays unlinked.
 export async function sync(file: string, base: string, adapter: Adapter, human: string): Promise<"skipped" | void> {
 	const linksFile = join(base, "sync", `${adapter.name}.jsonl`);
+	// A move that finished first took the store: syncing the empty path would duplicate every task.
+	const checkStore = () => { if (!existsSync(file)) throw new Error(`${file} no longer exists: the store was moved (scope or migrate) or deleted; retry`); };
+	checkStore(); // before mkdir: a stray folder at the old path would block migrating back
 	mkdirSync(join(base, "sync"), { recursive: true });
 	return withLock(linksFile, async () => {
+	checkStore();
 	const links = readJsonl(linksFile, toLink);
 	// Links are saved even if a later step throws, so created tasks are never duplicated next sync.
 	try {

@@ -150,7 +150,8 @@ test("config.json layers: global < project < env, scope picks storage", async ()
   expect(await names()).toEqual(["Hello World", "carried"]);
   renameSync(moved, cwd); (ctx as any).cwd = cwd;
   await command.handler("scope project", ctx);
-  expect(existsSync(pdir)).toBe(false); expect(reg().scope).toBe("project");
+  for (const d of ["todos", "sync"]) expect(existsSync(join(pdir, d))).toBe(false);
+  expect(reg().scope).toBe("project");
   expect(await names()).toEqual(["Hello World", "carried"]);
   await command.handler("scope global", ctx);
   await command.handler("migrate .agents/dibs", ctx); expect(notes.at(-1)).toContain("use /todos scope");

@@ -234,7 +234,7 @@ try {
 	}
 	else if (cmd === "resolve") {
 		const url = needArg("target", "dibs resolve <url>");
-		const text = resolveLink(url);
+		const text = resolveLink(url, ctx);
 		out(v.json ? JSON.stringify({ action: "resolve", url, text }) : text);
 	}
 	else if (cmd === "scope") {

@@ -26,6 +26,7 @@ test("sync: links survive a failed create, no duplicates next time", async () =>
 test("sync: remote name like '- call mom' syncs in", async () => {
 	const { dir, file, remote, adapter } = setup();
 	try {
+		writeFileSync(file, "");
 		remote.set("x", { id: "x", name: "- call mom", completed: false, started_at: null });
 		await sync(file, dir, adapter, "u");
 		expect(JSON.parse(await runFile(file, ["list"]) as string)[0].name).toBe("- call mom");
@@ -77,6 +78,7 @@ test("put/import: missing parent rejected, cycle rejected on put", async () => {
 test("sync: remote parent cycle still finishes, rejected parent not stored", async () => {
 	const { dir, file, remote, adapter } = setup();
 	try {
+		writeFileSync(file, "");
 		remote.set("x", { id: "x", name: "x", completed: false, started_at: null, parent: "y" });
 		remote.set("y", { id: "y", name: "y", completed: false, started_at: null, parent: "x" });
 		remote.set("z", { id: "z", name: "z", completed: false, started_at: null });

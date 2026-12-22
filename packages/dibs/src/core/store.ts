@@ -1,5 +1,5 @@
 import type { Ctx } from "./ctx.ts";
-import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -115,6 +115,8 @@ export function storeFile(ctx: Ctx, s: Settings, seed?: string): string {
 }
 
 const migrateTargets = new Set([".dibs", ".agents/dibs"]);
+// Lock order everywhere is sync, task, registry: sync holds its lock while it calls task actions.
+const withStoreLocks = <T>(base: string, name: string, fn: () => T): Promise<T> => withLock(join(base, "sync", "things.jsonl"), () => withLock(join(base, "todos", `${name}.todos.jsonl`), fn));
 
 // Moves the project store between .dibs and .agents/dibs (todos, config, list index); never overwrites.
 export async function migrate(ctx: Ctx, target: string, opts: { dryRun?: boolean } = {}): Promise<string> {
@@ -127,11 +129,11 @@ export async function migrate(ctx: Ctx, target: string, opts: { dryRun?: boolean
 	if (existsSync(to)) throw new Error(`${to} already exists`);
 	if (opts.dryRun) return `Would move ${s.base} → ${to}`;
 	mkdirSync(dirname(to), { recursive: true });
-	mkdirSync(join(s.base, "todos"), { recursive: true });
-	// The lock file moves with the folder: take it, rename, then drop its copy under the new path.
-	await withLock(join(s.base, "todos", `${s.name}.todos.jsonl`), () => {
+	for (const d of ["todos", "sync"]) mkdirSync(join(s.base, d), { recursive: true });
+	// The lock files move with the folder: take them, rename, then drop their copies under the new path.
+	await withStoreLocks(s.base, s.name, () => {
 		renameSync(s.base, to);
-		rmSync(join(to, "todos", `${s.name}.todos.jsonl.lock`), { force: true });
+		for (const lock of [join("sync", "things.jsonl.lock"), join("todos", `${s.name}.todos.jsonl.lock`)]) rmSync(join(to, lock), { force: true });
 	});
 	return `Moved ${s.base} to ${to}`;
 }
@@ -142,20 +144,25 @@ export async function setScope(ctx: Ctx, scope: string, opts: { dryRun?: boolean
 	if (scope !== "project" && scope !== "global") throw new Error(`Invalid scope: ${scope} (use project or global)`);
 	const s = settings(ctx), registry = join(dibsHome(), "projects", "projects.jsonl");
 	if (s.file) throw new Error("scope does not apply to an explicit file");
-	storeFile(ctx, s); // registers the project and writes its id if needed
-	if (!s.registered) throw new Error(`Cannot set scope: the project could not be registered in ${registry}`);
-	const projects = readJsonl(registry, toProject);
-	const record = projects.find((p) => p.id === s.id)!;
-	if (record.scope === scope) return `Already ${scope} scope`;
-	const [from, to] = scope === "global" ? [s.local, globalDir(s)] : [globalDir(s), s.local];
+	// A dry run writes nothing, so it must not register the project.
+	if (!opts.dryRun) {
+		storeFile(ctx, s); // registers the project and writes its id if needed
+		if (!s.registered) throw new Error(`Cannot set scope: the project could not be registered in ${registry}`);
+	}
+	if ((readJsonl(registry, toProject).find((p) => p.id === s.id)?.scope ?? s.scope) === scope) return `Already ${scope} scope`;
+	// Only a dry run can reach here without a saved id; a random one would name a folder that will never exist.
+	const global = globalDir(readConfig(s.local).id === s.id ? s : { name: s.name, id: "<new id>" });
+	const [from, to] = scope === "global" ? [s.local, global] : [global, s.local];
+	if (!opts.dryRun) for (const d of ["todos", "sync"]) mkdirSync(join(from, d), { recursive: true });
 	const dirs = ["todos", "sync"].filter((d) => existsSync(join(from, d)));
-	for (const d of dirs) if (existsSync(join(to, d))) throw new Error(`${join(to, d)} already exists`);
+	// Empty folders left at the target are fine; anything in them is data that must not be overwritten.
+	for (const d of dirs) if (existsSync(join(to, d)) && readdirSync(join(to, d)).length) throw new Error(`${join(to, d)} already exists`);
 	if (opts.dryRun) return `Would set scope to ${scope}: move ${dirs.join(", ") || "(empty)"} ${from} → ${to}`;
 	mkdirSync(to, { recursive: true });
 	ensureConfig(to);
-	mkdirSync(join(from, "todos"), { recursive: true });
-	// The lock stops writers between copy and delete; copy then delete because project and home may be on different disks.
-	await withLock(join(from, "todos", `${s.name}.todos.jsonl`), () => {
+	// The locks stop writers between copy and delete; copy then delete because project and home may be on different disks.
+	await withStoreLocks(from, s.name, () => {
+		for (const d of dirs) if (existsSync(join(to, d))) rmdirSync(join(to, d)); // cpSync refuses even an empty folder; rmdir refuses a filled one
 		for (const d of dirs) cpSync(join(from, d), join(to, d), { recursive: true, errorOnExist: true, force: false, filter: (src) => !src.endsWith(".lock") });
 		withLockSync(registryFile(), () => {
 			const fresh = readJsonl(registry, toProject); // re-read: the snapshot above predates the copy
@@ -163,7 +170,6 @@ export async function setScope(ctx: Ctx, scope: string, opts: { dryRun?: boolean
 			saveRegistry(fresh);
 		});
 		for (const d of dirs) rmSync(join(from, d), { recursive: true, force: true });
-		if (scope === "project") rmSync(from, { recursive: true, force: true });
 	});
 	return `Scope set to ${scope}: ${storeFile(ctx, settings(ctx))}`;
 }
