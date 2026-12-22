@@ -45,6 +45,11 @@ const live = (task: Task) => !!task.claimed_by && (task.claimed_by.startsWith("c
 // Pi claims end in :pid; drop it so a restarted session is still the same creator.
 const session = (c: string) => (c.startsWith("cli:") ? c : c.replace(/:\d+$/, ""));
 export const splitIds = (s?: string): string[] | undefined => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined);
+// On create a blank id is a mistake (an unset shell variable), not "no blockers": the task would look ready too early.
+export const createBlockers = (s?: string): string[] | undefined => {
+	if (s?.split(",").some((x) => !x.trim()) === true) throw new Error(`--blocked-by has a blank task id: "${s}" (omit the flag for no blockers)`);
+	return splitIds(s);
+};
 // Short project-prefixed ids (like Dex/Beads) so agents copy a few characters, not a UUID.
 const prefix = (file: string) => (basename(file).replace(/\.todos\.jsonl$/, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 4) || "task");
 export const newId = (file: string, items: Task[]): string => { for (;;) { const id = `${prefix(file)}-${randomBytes(4).toString("hex").slice(0, 6)}`; if (!items.some((t) => t.id === id)) return id; } };
@@ -94,8 +99,8 @@ export function readyTasks(file: string, filter: TaskFilter = {}): Task[] {
 	const items = readTasks(file), match = matcher(filter);
 	return items.filter((t) => match(t) && !t.completed && !live(t) && (t.blocked_by ?? []).every((b) => items.find((i) => i.id === b)?.completed ?? true));
 }
-/** todo.txt text for every task it can hold, the tasks it could not, and the parent and blocker links it had to drop. */
-export function exportTodos(file: string): { text: string; skipped: string[]; dropped: string[] } {
+/** todo.txt text for every task it can hold, the tasks it could not, the parent and blocker links it had to drop, and the unknown fields it left out. */
+export function exportTodos(file: string): { text: string; skipped: string[]; dropped: string[]; unknown: string[] } {
 	// Tasks todo.txt can't hold unchanged are left out and named, so the rest still export.
 	const skipped: string[] = [], dropped: string[] = [];
 	const items = readTasks(file).filter((task) => { try { todoLine(task); return true; } catch { skipped.push(`#${task.id} ${task.name}`); return false; } });
@@ -103,7 +108,8 @@ export function exportTodos(file: string): { text: string; skipped: string[]; dr
 	// Import rejects the whole file on a link to a task that isn't in it.
 	const keep = (task: Task, kind: string, id: string) => ids.has(id) || !dropped.push(`#${task.id} ${kind} #${id}`);
 	const text = items.map((task) => todoLine({ ...task, parent: task.parent && keep(task, "parent", task.parent) ? task.parent : undefined, blocked_by: task.blocked_by?.filter((b) => keep(task, "blocker", b)) }) + "\n").join("");
-	return { text, skipped, dropped };
+	const unknown = items.flatMap((task) => { const keys = unknownKeys(task); return keys.length ? [`#${task.id} ${keys.join(", ")}`] : []; });
+	return { text, skipped, dropped, unknown };
 }
 
 // No mkdir here: recreating a folder that scope/migrate just moved would strand writes in an abandoned store.
@@ -115,7 +121,6 @@ const locked = <T>(file: string, fn: () => T): Promise<T> => withLock(file, fn).
 export function addTasks(file: string, pick: (existing: Task[]) => Task[]): Promise<number> {
 	return locked(file, () => {
 		const items = readTasks(file);
-		checkWritable(items); // before pick: dex's strict validation would report a less useful error
 		const added = pick(items);
 		if (added.length) saveTasks(file, [...items, ...added]);
 		return added.length;
@@ -312,7 +317,7 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 		}
 		const who = { claim: o["--claim"], force: !!o["--force"] };
 		if (action === "release") { await releaseClaims(file, o["--claim"]); return "release"; }
-		const result = action === "create" ? await createTask(file, { name: value, description: o["--description"], parent: o["--parent"], blockedBy: splitIds(o["--blocked-by"]), createdBy: o["--created-by"], human: o["--human"], idempotencyKey: o["--idempotency-key"], claim: o["--claim"] })
+		const result = action === "create" ? await createTask(file, { name: value, description: o["--description"], parent: o["--parent"], blockedBy: createBlockers("--blocked-by" in o ? o["--blocked-by"] ?? "" : undefined), createdBy: o["--created-by"], human: o["--human"], idempotencyKey: o["--idempotency-key"], claim: o["--claim"] })
 			: action === "start" ? await startTask(file, value, who)
 			: action === "complete" ? await completeTask(file, value, { ...who, result: o["--result"], completedBy: o["--completed-by"] })
 			: action === "edit" ? await editTask(file, value, { ...who, name: o["--name"], description: o["--description"], human: o["--human"], blockedBy: o["--blocked-by"] === undefined ? undefined : splitIds(o["--blocked-by"]) ?? [] })

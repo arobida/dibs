@@ -17,7 +17,8 @@ const env = { ...process.env, PATH, DIBS_TRUST: "1", DIBS_HOME: join(tmp, "home"
 const run = (cmd: string, args: string[]) => spawnSync(cmd, args, { cwd: proj, env, encoding: "utf8" });
 
 beforeAll(() => {
-	const p = spawnSync("pnpm", ["pack", "--pack-destination", tmp], { cwd: root, encoding: "utf8" });
+	// No scripts: prepack would rewrite lib/ while other test files run it. `vp run test` builds lib/ first.
+	const p = spawnSync("pnpm", ["--config.ignore-scripts=true", "pack", "--pack-destination", tmp], { cwd: root, encoding: "utf8" });
 	expect(p.status, p.stderr).toBe(0);
 	tgz = "file:" + join(tmp, readdirSync(tmp).find((f) => f.endsWith(".tgz"))!);
 }, 120_000);

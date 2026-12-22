@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { completeTask, createTask, editTask, exportTodos, importTodos, readTasks, saveTasks, startTask } from "../src/core/tasks.ts";
+import { completeTask, createTask, editTask, exportTodos, importTodos, readTasks, runFile, saveTasks, startTask } from "../src/core/tasks.ts";
 
 const cli = join(import.meta.dirname, "../src/cli/index.ts");
 const project = () => {
@@ -107,3 +107,20 @@ test("a blank id is an error", async () => {
 	}
 	expect(readTasks(file)).toHaveLength(1);
 });
+
+test("create rejects a blank --blocked-by and makes no task; edit \"\" still clears", async () => {
+	const { run, file } = project();
+	const a = JSON.parse(run("s", "create", "a", "--json").out).id as string;
+	const b = JSON.parse(run("s", "create", "b", "--blocked-by", a, "--json").out).id as string;
+	const before = readFileSync(file(), "utf8");
+	for (const blank of ["", " ", ",", `${a},`, `${a},,${a}`]) {
+		const r = run("s", "create", "n", "--blocked-by", blank);
+		expect(r.code).toBe(1);
+		expect(r.err).toContain("blank task id");
+		await expect(runFile(file(), ["create", "n", "--blocked-by", blank]) as Promise<string>).rejects.toThrow("blank task id");
+	}
+	await expect(runFile(file(), ["create", "n", "--blocked-by"]) as Promise<string>).rejects.toThrow("blank task id");
+	expect(readFileSync(file(), "utf8")).toBe(before);
+	expect(run("s", "edit", b, "--blocked-by", "").code).toBe(0);
+	expect(readTasks(file()).find((t) => t.id === b)!.blocked_by ?? []).toEqual([]);
+}, 30000);

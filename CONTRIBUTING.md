@@ -50,7 +50,7 @@ pnpm --dir packages/dibs run pack:check
 pi install "$PWD/plugins/pi"
 ```
 
-`vp install` builds `packages/dibs/lib/` through the `prepare` script. Run `vp run build` after editing `packages/dibs/src/`.
+`vp install` builds `packages/dibs/lib/` through the `prepare` script. Run `vp run build` after editing `packages/dibs/src/`. `vp run test` builds it once before the tests start; a test must not rebuild it, because other test files run it at the same time.
 
 Run `/reload` in Pi after source changes. Pi loads `plugins/pi/index.ts` directly. Install this package once, and remove any standalone `dex-panel.ts` copy first.
 

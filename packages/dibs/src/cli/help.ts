@@ -30,13 +30,14 @@ Agents: always prefer dibs init -y or --json (non-interactive).
 See: dibs <command> --help`;
 
 const help: Record<string, string> = {
-	list: `usage: dibs list [--query q] [--human u|me] [--json]
+	list: `usage: dibs list [--open] [--query q] [--human u|me] [--json]
 
 List tasks in the current store.
 
 Examples:
   dibs list
   dibs list --query docs --json
+  dibs list --open
   dibs task list --human me`,
 
 	prime: `usage: dibs prime [--hook-json]

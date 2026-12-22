@@ -88,7 +88,7 @@ The data-loss fixes (4, 5 and 6) land in tasks 3 and 4. To ship those early, sto
 ## Risks
 
 - **Claims made before the upgrade** belong to `cli:codex` or `cli:claude-code`, so the new per-session owner cannot complete them. `dibs release` frees them. The CHANGELOG entry must say so.
-- **A resumed agent session may get a new id.** It then cannot complete its old claim without `release`. Task 9 does not test this, because it depends on Codex and Claude Code.
+- **A forked agent session gets a new id.** It then cannot complete the original's claim without `release`. Resumed Codex and Claude Code sessions keep their id (checked by hand on 2026-12-22).
 - **`mcp --global` in an existing agent config stops the server from starting.** The error names the flag. Before, tasks silently went to the wrong store.
 - **An older dibs cannot write to a store with newer fields.** This protects the data, but only versions with this fix can read such a store.
 - **An unregistered project cannot make links.** This affects a new project whose first commands all run inside a sandbox. Any `dibs` command outside the sandbox registers it.

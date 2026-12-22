@@ -18,7 +18,7 @@ export function link(ctx: Ctx, id: string): string {
 	const s = settings(ctx);
 	if (s.scope === "temp" || s.file) throw new Error(`Cannot link: ${s.file ? "explicit-file" : "temp-scope"} stores are not registered, so the link could never be resolved`);
 	const t = findTask(storeFile(ctx, s), id);
-	if (!s.registered) throw new Error("Cannot link: this project is not registered, so the link could not be resolved later. Run any dibs command outside the sandbox to register it.");
+	if (!s.registered) throw new Error(`Cannot link: this project is not registered, so the link could not be resolved later. ${registryFile()} is not writable; run any dibs command where it is writable, for example outside a sandbox, to register it.`);
 	return `[${t.name.replace(/[\\[\]]/g, "\\$&")}](dibs://${s.id}/${t.id})`;
 }
 

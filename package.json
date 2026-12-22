@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "build": "pnpm --dir packages/dibs run build && pnpm --dir plugins/pi run prepack",
-    "test": "cd packages/dibs && vp test run",
+    "test": "cd packages/dibs && npm run build && vp test run",
     "check": "tsc && vp run test",
     "test:ui": "vp run build && vp run build:agent claude-code && rex do packages/dibs/test/e2e/panel.lua",
     "build:agent": "node scripts/build-agent.ts",

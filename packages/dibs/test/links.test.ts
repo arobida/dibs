@@ -79,8 +79,8 @@ test("link fails for an unregistered store", async () => {
 	await create(project("old"), "x");
 	lockDown(home, join(home, "projects"));
 	const fresh = project("new"), id = await create(fresh, "T");
-	expect(() => link(fresh, id)).toThrow(/could not be resolved later.*outside the sandbox/);
-	await expect(addLink(fresh, id, "notes.md")).rejects.toThrow("outside the sandbox");
+	expect(() => link(fresh, id)).toThrow(/could not be resolved later.*projects\.jsonl is not writable.*for example outside a sandbox/);
+	await expect(addLink(fresh, id, "notes.md")).rejects.toThrow("outside a sandbox");
 	expect(existsSync(join(fresh.cwd, "notes.md"))).toBe(false);
 });
 

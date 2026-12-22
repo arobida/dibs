@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { ensureConfig } from "./config.ts";
 
@@ -35,6 +35,12 @@ export function ensureGlobalHome(): GlobalHomeStatus {
 }
 
 export const registryFile = () => join(dibsHome(), "projects", "projects.jsonl");
+// A missing folder is writable if its nearest existing parent is; writes nothing.
+export function registryWritable(): boolean {
+	let folder = dirname(registryFile());
+	while (!existsSync(folder)) folder = dirname(folder);
+	try { accessSync(folder, constants.W_OK | constants.X_OK); return true; } catch { return false; }
+}
 export function saveRegistry(projects: Project[]) {
 	const temp = `${registryFile()}.${randomUUID()}.tmp`;
 	writeFileSync(temp, projects.map((p) => JSON.stringify(p) + "\n").join("")); renameSync(temp, registryFile());

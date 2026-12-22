@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncAll } from "../src/core/adapters/sync-all.ts";
@@ -105,4 +105,34 @@ test("an explicit file that does not exist yet still pulls remote tasks", async 
 	remote.set("r", { id: "r", name: "pulled", completed: false, started_at: null });
 	expect(await syncAll(ctx, { file, base: join(dir, "base"), adapters: { things: { sync: true, human: "u" } } } as any, file, { things: () => adapter as any })).toEqual([{ name: "things" }]);
 	expect(readFileSync(file, "utf8")).toContain("pulled");
+});
+
+test("scope fails up front, dry run or not, when the registry is not writable", async () => {
+	mkdirSync(home);
+	try {
+		chmodSync(home, 0o555);
+		await expect(setScope(ctx, "global", { dryRun: true })).rejects.toThrow("could not be registered");
+		expect(files(cwd)).toEqual([]);
+		expect(files(home)).toEqual([]);
+		chmodSync(home, 0o755);
+		const { file } = openStore(ctx), before = files(dir);
+		chmodSync(join(home, "projects"), 0o555);
+		for (const dryRun of [true, false]) await expect(setScope(ctx, "global", { dryRun })).rejects.toThrow("is not writable");
+		expect(files(dir)).toEqual(before);
+		expect(openStore(ctx).file).toBe(file);
+	} finally { chmodSync(home, 0o755); if (existsSync(join(home, "projects"))) chmodSync(join(home, "projects"), 0o755); }
+});
+
+test("a stale lock at the target does not block a move; a live one does", async () => {
+	const { file, settings: s } = openStore(ctx), global = globalDir(s), mine = readFileSync(file, "utf8");
+	const lock = join(global, "todos", `${s.name}.todos.jsonl.lock`);
+	mkdirSync(join(global, "todos"), { recursive: true });
+	writeFileSync(lock, `${process.pid}:live`);
+	await expect(setScope(ctx, "global")).rejects.toThrow("already exists");
+	writeFileSync(lock, `${spawnSync("node", ["-e", ""]).pid}:dead`);
+	expect(await setScope(ctx, "global", { dryRun: true })).toContain("Would set scope");
+	expect(existsSync(lock)).toBe(true);
+	await setScope(ctx, "global");
+	expect(readFileSync(openStore(ctx).file, "utf8")).toBe(mine);
+	expect(locks()).toEqual([]);
 });

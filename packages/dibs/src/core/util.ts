@@ -22,17 +22,26 @@ export function isAlive(pid: number): boolean {
 	catch (error: any) { return error.code !== "ESRCH"; }
 }
 
+// Stale: the holder pid is dead, or the lock is empty/malformed (maybe mid-write) and 5s old.
+function readLock(lock: string): { seen: string; pid?: number; stale: boolean } {
+	const seen = readFileSync(lock, "utf8");
+	const pid = /^(\d+):./.test(seen) ? Number(seen.split(":")[0]) : undefined;
+	return { seen, pid, stale: pid === undefined ? Date.now() - statSync(lock).mtimeMs > 5_000 : !isAlive(pid) };
+}
+export function isStaleLock(lock: string): boolean {
+	try { return readLock(lock).stale; } catch { return false; }
+}
+
 // One acquire attempt: true = got it, false = retry now (stale lock cleared), number|undefined = held (by that pid), wait.
 function tryAcquire(lock: string, mine: string): boolean | { pid?: number } {
 	try { writeFileSync(lock, mine, { flag: "wx" }); return true; }
 	catch (error: any) {
 		if (error.code !== "EEXIST") throw error;
-		let seen: string, pid: number | undefined;
+		let pid: number | undefined;
 		try {
-			seen = readFileSync(lock, "utf8");
-			pid = /^(\d+):./.test(seen) ? Number(seen.split(":")[0]) : undefined;
-			// an empty or malformed lock may be mid-write: stale only once it is 5s old.
-			if (pid === undefined ? Date.now() - statSync(lock).mtimeMs > 5_000 : !isAlive(pid)) {
+			const held = readLock(lock), seen = held.seen;
+			pid = held.pid;
+			if (held.stale) {
 				// shortcut: a takeover holder dying between its read and unlink, plus a stale takeover, is not covered; use OS file locks if that shows up.
 				const takeover = `${lock}.takeover`;
 				try {

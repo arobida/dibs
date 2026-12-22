@@ -1,7 +1,8 @@
 import { expect, test, vi } from "vite-plus/test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
@@ -81,3 +82,41 @@ test("pi extension declares open and labels the call", async () => {
 	extension({ registerTool: (t: any) => (tools[t.name] = t), registerCommand() {}, registerShortcut() {}, on() {}, appendEntry() {}, exec() { throw new Error("no exec"); } } as any);
 	expect(Object.keys(tools.todo_list.parameters.properties)).toContain("open");
 });
+
+test("dibs list --open hides completed tasks; ready rejects the flag", () => {
+	const dir = mkdtempSync(join(tmpdir(), "dibs-open-cli-"));
+	const run = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "../src/cli/index.ts"), ...args], { cwd: dir, env: { ...process.env, DIBS_HOME: dir, DIBS_FILE: join(dir, "tasks.jsonl"), DIBS_TRUST: "1" }, encoding: "utf8" });
+	try {
+		const id = JSON.parse(run("create", "to finish", "--json").stdout).id;
+		run("create", "still open");
+		run("complete", id);
+		const names = (...args: string[]) => JSON.parse(run(...args, "--json").stdout).map((t: any) => t.name);
+		expect(names("list", "--open")).toEqual(["still open"]);
+		expect(names("list", "--open", "--query", "finish")).toEqual([]);
+		expect(names("task", "list", "--open")).toEqual(["still open"]);
+		expect(names("list")).toEqual(["to finish", "still open"]);
+		const human = run("list", "--open", "--human", "nobody");
+		expect([human.status, human.stdout.trim()]).toEqual([0, ""]);
+		expect(run("ready", "--open").stderr).toContain("Unknown flag for ready: --open");
+	} finally { rmSync(dir, { recursive: true, force: true }); }
+}, 30000);
+test("todo_list still returns tasks when an adapter sync fails", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "dibs-open-sync-"));
+	// The removed Dex adapter fails every sync without contacting anything.
+	writeFileSync(join(dir, "config.json"), JSON.stringify({ adapters: { dex: { sync: true } } }));
+	const transport = new StdioClientTransport({
+		command: "node", args: [join(import.meta.dirname, "../src/cli/index.ts"), "mcp"], cwd: dir, stderr: "pipe",
+		env: { ...process.env as Record<string, string>, DIBS_HOME: dir, DIBS_FILE: join(dir, "tasks.jsonl"), DIBS_TRUST: "1", DIBS_SESSION: "sync-test" },
+	});
+	let err = "";
+	transport.stderr!.on("data", (chunk) => (err += chunk));
+	const client = new Client({ name: "test", version: "0" });
+	await client.connect(transport);
+	try {
+		await client.callTool({ name: "todo_create", arguments: { name: "kept", description: "" } });
+		const r: any = await client.callTool({ name: "todo_list", arguments: {} });
+		expect(r.isError).toBeFalsy();
+		expect(r.content[0].text).toContain("kept");
+		await vi.waitFor(() => expect(err).toContain("dex: sync failed"));
+	} finally { await client.close(); rmSync(dir, { recursive: true, force: true }); }
+}, 30000);

@@ -226,24 +226,24 @@ Found while fixing and reviewing the 20 findings. None loses stored tasks. "Ran 
 
 ### Small issues
 
-- **A. A blank blocker is ignored.** `dibs create X --blocked-by ""` creates the task with no blocker and no warning. The agent tools do reject a blank id. Ran it. Fix: reject a blank value on `create` only, because `edit --blocked-by ""` clears the blockers on purpose.
-- **B. Export hides unknown fields.** Exporting a store written by a newer dibs leaves its unknown fields out of the todo.txt file without a warning. The store keeps them. Ran it. Fix: name the fields on stderr, as for dropped links.
-- **C. A scope preview can be too hopeful.** With a read-only `~/.dibs`, `scope global --dry-run` shows a plan for an unregistered project, but `--yes` then refuses. Ran it. Fix: check in the preview that the registry is writable.
-- **D. A leftover lock blocks a scope move.** If a crash leaves a `.lock` file in the target's `todos/` or `sync/` folder, `scope` stops with "already exists" until someone deletes it. Ran it. Fix: ignore `.lock` files whose process is gone.
-- **E. A dex import can fail with nothing to add.** On a store with unknown fields, `init --from dex` gives the upgrade error even when every task is already there. From the code. Fix: check only when there are tasks to add.
-- **F. First runs with a read-only `~/.dibs` can clash.** Without the registry lock, two first commands at the same moment can briefly use different project ids. From the code, marked `shortcut:` in `store.ts`.
+- **A. A blank blocker is ignored.** `dibs create X --blocked-by ""` creates the task with no blocker and no warning. The agent tools do reject a blank id. Ran it. Fix: reject a blank value on `create` only, because `edit --blocked-by ""` clears the blockers on purpose. **Fixed 2026-12-22.**
+- **B. Export hides unknown fields.** Exporting a store written by a newer dibs leaves its unknown fields out of the todo.txt file without a warning. The store keeps them. Ran it. Fix: name the fields on stderr, as for dropped links. **Fixed 2026-12-22.**
+- **C. A scope preview can be too hopeful.** With a read-only `~/.dibs`, `scope global --dry-run` shows a plan for an unregistered project, but `--yes` then refuses. Ran it. Fix: check in the preview that the registry is writable. **Fixed 2026-12-22.**
+- **D. A leftover lock blocks a scope move.** If a crash leaves a `.lock` file in the target's `todos/` or `sync/` folder, `scope` stops with "already exists" until someone deletes it. Ran it. Fix: ignore `.lock` files whose process is gone. **Fixed 2026-12-22.**
+- **E. A dex import can fail with nothing to add.** On a store with unknown fields, `init --from dex` gives the upgrade error even when every task is already there. From the code. Fix: check only when there are tasks to add. **Fixed 2026-12-22.**
+- **F. First runs with a read-only `~/.dibs` can clash.** Without the registry lock, two first commands at the same moment can briefly use different project ids. From the code, marked `shortcut:` in `store.ts`. **Fixed 2026-12-22.**
 
 ### Nice to have
 
-- **G. `dibs list --open`.** Only the MCP and Pi tools can hide completed tasks; the CLI cannot.
-- **H. Clearer `link` error.** It says to run dibs "outside the sandbox" even when `~/.dibs` is read-only for another reason.
-- **I. A lock per adapter.** Scope moves lock only the Things link file. A second sync adapter would need its own lock there.
-- **J. Two missing tests.** The first-run registry race, and `list` still returning tasks when sync fails.
+- **G. `dibs list --open`.** Only the MCP and Pi tools can hide completed tasks; the CLI cannot. **Fixed 2026-12-22.**
+- **H. Clearer `link` error.** It says to run dibs "outside the sandbox" even when `~/.dibs` is read-only for another reason. **Fixed 2026-12-22.**
+- **I. A lock per adapter.** Scope moves lock only the Things link file. A second sync adapter would need its own lock there. **Fixed 2026-12-22:** scope moves lock the link file of every adapter in `syncAdapters`, and the type checker rejects an adapter that is not listed there. Things is still the only one.
+- **J. Two missing tests.** The first-run registry race, and `list` still returning tasks when sync fails. **Added 2026-12-22.**
 
 ### Not tested
 
-- A resumed Codex or Claude Code session. It may get a new id, and then needs `dibs release` to finish its old task.
-- File permissions on Windows.
+- A resumed Codex or Claude Code session. **Checked 2026-12-22:** `claude -p --resume` and `codex exec resume` both keep the session id (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`), so a resumed session still owns its claims. The interactive `claude --resume`, `/resume` and `codex resume` keep it too. A forked session (`claude --fork-session`, `codex fork`) gets a new id, so it needs `dibs release` to take over the original's task.
+- File permissions on Windows. **Checked 2026-12-22** on a GitHub Windows runner: the Things token and other files under the user's home folder are open only to that user, SYSTEM and Administrators. Windows ignores the `0600` mode, so a project outside the home folder takes its folder's permissions: on `D:\`, every local user could read its tasks. The test suite does not pass on Windows (91 tests fail in 25 of 50 files); the causes were not worked through, and CI has no Windows job.
 
 ## What the Codex review changed
 

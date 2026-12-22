@@ -18,7 +18,7 @@ import { home } from "../core/util.ts";
 import { dibsHome, findRoot, globalHomeReady, initStore, link, migrate, projectRoot, resolveLink, setScope, openStore, settings, version } from "../core/store.ts";
 import { mergeDexTasks, readDexTasks } from "../core/imports/dex.ts";
 import { agentName, cliOwner, ghUser } from "../core/identity.ts";
-import { completeTask, createTask, editTask, exportTodos, importTodos, listTasks, readyTasks, releaseTask, runFile, splitIds, startTask, waitTasks } from "../core/tasks.ts";
+import { completeTask, createBlockers, createTask, editTask, exportTodos, importTodos, listTasks, readyTasks, releaseTask, runFile, splitIds, startTask, waitTasks } from "../core/tasks.ts";
 import { formatResult, taskLine } from "../core/format.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import type { Ctx } from "../core/ctx.ts";
@@ -40,10 +40,10 @@ const ctx: Ctx = {
 
 const cliClaim = cliOwner();
 
-const globalFlags = new Set(["install-agent", "yes", "list", "demo", "agents", "dir", "connect", "agent", "adapter", "from", "global", "json", "help", "version", "query", "description", "parent", "blocked-by", "human", "name", "result", "mine", "force", "timeout", "dry-run", "remove", "stdin", "id", "target", "idempotency-key", "hook-json"]);
+const globalFlags = new Set(["install-agent", "yes", "list", "demo", "agents", "dir", "connect", "agent", "adapter", "from", "global", "json", "help", "version", "query", "description", "parent", "blocked-by", "human", "name", "result", "mine", "force", "timeout", "dry-run", "remove", "stdin", "id", "target", "idempotency-key", "hook-json", "open"]);
 
 const commandFlags: Record<string, Set<string>> = {
-	list: new Set(["query", "human", "json", "global", "agent"]),
+	list: new Set(["query", "open", "human", "json", "global", "agent"]),
 	ready: new Set(["human", "json", "global", "agent"]),
 	create: new Set(["name", "description", "parent", "blocked-by", "human", "idempotency-key", "json", "global", "agent"]),
 	start: new Set(["id", "force", "json", "global", "agent"]),
@@ -79,7 +79,7 @@ try {
 			global: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
 			query: { type: "string" }, description: { type: "string" }, parent: { type: "string" }, "blocked-by": { type: "string" }, human: { type: "string" },
 			name: { type: "string" }, result: { type: "string" }, mine: { type: "string" }, force: { type: "boolean" }, timeout: { type: "string" },
-			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" }, remove: { type: "boolean" }, "hook-json": { type: "boolean" }, http: { type: "boolean" },
+			"dry-run": { type: "boolean" }, stdin: { type: "boolean" }, id: { type: "string" }, target: { type: "string" }, "idempotency-key": { type: "string" }, remove: { type: "boolean" }, "hook-json": { type: "boolean" }, open: { type: "boolean" }, http: { type: "boolean" },
 		},
 	});
 	if (v.version) { console.log(version); process.exit(0); }
@@ -302,12 +302,13 @@ try {
 		if (cmd === "list" || cmd === "ready") {
 			const filter = { query: cmd === "list" && v.query !== undefined ? [v.query] : [], human: who };
 			const tasks = (cmd === "list" ? listTasks : readyTasks)(file(), filter);
-			out(json ? JSON.stringify(tasks) : tasks.map(taskLine).join("\n"));
+			const shown = v.open ? tasks.filter((t) => !t.completed) : tasks;
+			out(json ? JSON.stringify(shown) : shown.map(taskLine).join("\n"));
 		}
 		else if (cmd === "create") {
 			const name = needArg("name", `dibs create --name "<name>"`, `Or: dibs create "<name>"`);
 			checkName(name);
-			out(formatResult(await createTask(file(), { name, description: v.description, parent: v.parent, blockedBy: splitIds(v["blocked-by"]), createdBy: agentName(), claim: cliClaim, human: who, idempotencyKey: v["idempotency-key"] }), json));
+			out(formatResult(await createTask(file(), { name, description: v.description, parent: v.parent, blockedBy: createBlockers(v["blocked-by"]), createdBy: agentName(), claim: cliClaim, human: who, idempotencyKey: v["idempotency-key"] }), json));
 		}
 		else if (cmd === "edit") {
 			if (!v.name && v.description === undefined && v["blocked-by"] === undefined && v.human === undefined) throw new Error("edit needs --name, --description, --blocked-by or --human\n  List ids: dibs list --json");
@@ -332,7 +333,7 @@ try {
 			out(json ? JSON.stringify({ action: "imported", message }) : message);
 		}
 		else if (cmd === "export") {
-			const { text, skipped, dropped } = exportTodos(file()), count = text.split("\n").filter(Boolean).length;
+			const { text, skipped, dropped, unknown } = exportTodos(file()), count = text.split("\n").filter(Boolean).length;
 			if (arg) {
 				const path = resolve(cwd, home(arg));
 				try { writeFileSync(path, text, { flag: "wx" }); } // wx: never overwrite
@@ -340,12 +341,13 @@ try {
 					if (error?.code === "EEXIST") throw new Error(`${arg} already exists; export refuses to overwrite.\n  dibs export                  # stdout\n  dibs export out-2.txt`);
 					throw error;
 				}
-				if (json) out(JSON.stringify({ action: "exported", file: path, count, skipped, dropped }));
+				if (json) out(JSON.stringify({ action: "exported", file: path, count, skipped, dropped, unknown }));
 				else out(`Exported ${count} tasks to ${arg}`);
-			} else if (json) out(JSON.stringify({ action: "exported", file: null, count, skipped, dropped, text }));
+			} else if (json) out(JSON.stringify({ action: "exported", file: null, count, skipped, dropped, unknown, text }));
 			else process.stdout.write(text);
 			if (skipped.length) console.error(`Not exported (todo.txt would misread these names):\n${skipped.join("\n")}`);
 			if (dropped.length) console.error(`Dropped links to tasks not in the export:\n${dropped.join("\n")}`);
+			if (unknown.length) console.error(`Left out fields this dibs does not know:\n${unknown.join("\n")}`);
 		}
 		else throw new Error(`Unknown command: ${cmd}. See: dibs --help`);
 	}

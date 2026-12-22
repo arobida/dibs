@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import type { Ctx } from "./ctx.ts";
 import { readThingsToken, validToken } from "./adapters/things/index.ts";
 import { agentName, cliOwner, cliOwnerVar } from "./identity.ts";
-import { dibsHome, globalHomeReady, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
+import { dibsHome, globalHomeReady, localDir, projectRoot, readConfig, resolveLink, settings, registryWritable } from "./store.ts";
 import { home } from "./util.ts";
 import { toTask, unknownKeys } from "./todo.ts";
 import { agentChecks, detectAgent, type AgentHost } from "./agent-verification.ts";
@@ -32,10 +32,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		const globalRoot = dibsHome();
 		const hasGlobal = globalHomeReady(globalRoot);
 		const registry = join(globalRoot, "projects", "projects.jsonl");
-		// A missing folder is writable if its nearest existing parent is.
-		let folder = dirname(registry), writable = true;
-		while (!existsSync(folder)) folder = dirname(folder);
-		try { accessSync(folder, constants.W_OK); } catch { writable = false; }
+		const writable = registryWritable();
 		add("global-home", hasGlobal ? "pass" : s.scope === "temp" || s.file || !writable ? "warn" : "error", hasGlobal ? `Global dibs directory ready: ${globalRoot}` : `Global dibs directory missing or incomplete: ${globalRoot}. Run dibs init to create it.`);
 		add("config", "pass", `Configuration readable: ${[...new Set([join(globalRoot, "config.json"), join(s.local, "config.json"), join(s.base, "config.json")])].join(", ")} (absent configuration uses defaults)`);
 		try {
@@ -55,7 +52,7 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		if (s.file || s.scope === "temp") add("registry", s.scope === "temp" ? "warn" : "pass", `${s.file ? "Explicit-file" : "Temporary"} storage is not registered by design.`);
 		else {
 			if (!writable) add("registry-writable", "warn", `Project registry folder is not writable: ${dirname(registry)}. New or moved projects are not registered, so dibs:// links to them cannot resolve.`);
-			const unregistered = () => add("registry", "warn", `Project not registered: ${registry} is not writable here. Run any dibs command outside the sandbox to register it.`);
+			const unregistered = () => add("registry", "warn", `Project not registered: ${registry} is not writable. Run any dibs command where it is writable, for example outside a sandbox, to register it.`);
 			if (!writable && !existsSync(registry)) unregistered();
 			else try {
 				const records = readFileSync(registry, "utf8").split("\n").filter((line) => line.trim()).map((line) => {

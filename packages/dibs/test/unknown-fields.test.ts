@@ -2,12 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { sync } from "../src/core/adapters/sync.ts";
 import { syncAll } from "../src/core/adapters/sync-all.ts";
 import { doctor } from "../src/core/doctor.ts";
 import { mergeDexTasks } from "../src/core/imports/dex.ts";
 import { initStore, settings } from "../src/core/store.ts";
-import { releaseClaims, releaseTask, runFile } from "../src/core/tasks.ts";
+import { exportTodos, releaseClaims, releaseTask, runFile } from "../src/core/tasks.ts";
 import type { Ctx } from "../src/core/ctx.ts";
 
 const upgrade = "unknown field due: written by a newer dibs, upgrade to change this store";
@@ -75,4 +76,19 @@ test("doctor warns about unknown fields and still rejects invalid records", () =
 	expect(doctor(ctx).checks).toContainEqual({ name: "tasks", status: "warn", message: expect.stringMatching(/unknown field\(s\) due.*upgrade dibs/) });
 	writeFileSync(store, text + '{"id":"x"}\n');
 	expect(doctor(ctx).checks).toContainEqual({ name: "tasks", status: "error", message: `Invalid task JSONL: ${store}:3` });
+});
+
+test("export names the unknown fields it leaves out", () => {
+	expect(exportTodos(file).unknown).toEqual(["#t-b due"]);
+	const run = (...args: string[]) => spawnSync("node", [join(import.meta.dirname, "../src/cli/index.ts"), "export", ...args], { cwd: dir, env: { ...process.env, DIBS_FILE: file, DIBS_TRUST: "1" }, encoding: "utf8" });
+	const plain = run();
+	expect(plain.stdout).toBe(exportTodos(file).text);
+	expect(plain.stderr).toContain("Left out fields this dibs does not know:\n#t-b due");
+	expect(JSON.parse(run("--json").stdout).unknown).toEqual(["#t-b due"]);
+	expect(JSON.parse(run("out.txt", "--json").stdout).unknown).toEqual(["#t-b due"]);
+}, 30000);
+
+test("dex merge with nothing to add succeeds on a newer store", async () => {
+	expect(await mergeDexTasks(file, [{ id: "t-a", name: "a", completed: false, started_at: null }], dir)).toBe(0);
+	untouched();
 });

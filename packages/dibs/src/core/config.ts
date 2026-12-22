@@ -19,6 +19,9 @@ export function parseJsonc(text: string, path: string): any {
 export const writeConfig = (dir: string, config: object) => writeFileSync(join(dir, "config.json"), JSON.stringify({ $schema: schemaUrl, ...config }, null, 2) + "\n");
 export const ensureConfig = (dir: string) => { readConfig(dir); if (!existsSync(join(dir, "config.json"))) writeConfig(dir, {}); };
 
+// Adapters that sync. Each has a link file, sync/<name>.jsonl, whose lock scope and migrate take before moving a store.
+export const syncAdapters = ["things"] as const;
+
 const adapterOk = (k: string, v: any) =>
 	["dex", "things"].includes(k) && !!v && typeof v === "object" &&
 	(v.sync === undefined || typeof v.sync === "boolean") &&

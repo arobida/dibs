@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Ctx } from "../ctx.ts";
 import { clean, toTask, type Task } from "../todo.ts";
-import { addTasks } from "../tasks.ts";
+import { addTasks, checkWritable } from "../tasks.ts";
 
 function sourceConfigured(cwd: string): boolean {
 	for (let dir = resolve(cwd); ; dir = dirname(dir)) {
@@ -72,7 +72,8 @@ export async function mergeDexTasks(file: string, imported: Task[], base = dirna
 	return addTasks(file, (existing) => {
 		const ids = new Set(existing.map((task) => task.id));
 		const added = mapped.filter((task) => !ids.has(task.id));
-		validateGraph([...existing, ...added]);
+		// Nothing to add writes nothing, so a newer store is fine; checkWritable first, its error is the useful one.
+		if (added.length) { checkWritable(existing); validateGraph([...existing, ...added]); }
 		return added;
 	});
 }

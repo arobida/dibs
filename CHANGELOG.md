@@ -11,6 +11,12 @@
 - MCP and Pi `todo_list` take `open: true` to return only tasks that are not completed.
 - A blank task id is an error. Before, it could match any task.
 - `export` leaves out parent and blocker links to tasks that are not in the export, so the file imports cleanly, and lists them (`dropped` with `--json`).
+- `create` rejects a blank id in `--blocked-by`, such as `""` or `a,`. Before, it dropped the blank and could create a task that looked ready too early. `edit --blocked-by ""` still clears the blockers.
+- `dibs list --open` returns only tasks that are not completed.
+- `export` names the fields it leaves out because a newer dibs wrote them (`unknown` with `--json`).
+- `scope --dry-run` refuses when `~/.dibs` is not writable, as the real run does, and a `.lock` file left by a crash no longer blocks a scope move.
+- `init --from dex` succeeds on a store with fields from a newer dibs when there is nothing to import.
+- Two simultaneous first runs with a read-only `~/.dibs` use the same project id.
 - `link` escapes `[`, `]` and `\` in task names, and `resolve` reads any link label.
 - `dibs://` links resolve in the current copy of a project (such as a git worktree) before the registered one.
 - `todo_link_add` skips headings inside code fences, keeps the file's mode and symlink, and no longer risks cutting the file short on a failed write.
