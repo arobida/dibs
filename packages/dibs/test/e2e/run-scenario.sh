@@ -77,7 +77,11 @@ collect)
         "\($t) " + (if .type=="tool_use" then "assistant tool \(.name|sub("^mcp__.*__";"")) \(.input|tostring)" elif .type=="tool_result" then "toolResult \(.content|tostring)" else "\($m.role) \(.text // "")" end | gsub("\n";" ") | .[0:300])' $f > $E/$name-tools.log
       continue
     fi
-    f=$(ls -t $ROOT/agents/$name-pi/**/*.jsonl 2>/dev/null | head -1 || true)
+    if [[ "$(cat $ROOT/agents/$name.kind 2>/dev/null)" == opencode ]]; then
+      node $HERE/opencode-log.mjs $W $name $E/prompts.log > $E/$name-tools.log || { rm -f $E/$name-tools.log; echo "FAIL: no opencode log for $name"; }
+      continue
+    fi
+    f=($ROOT/agents/$name-pi/**/*.jsonl(om[1]))  # not ls: with no match, null_glob would make it list the current folder
     [[ -z $f ]] && { echo "FAIL: no pi log for $name"; continue; }
     logs+=$f
     jq -r 'select(.type=="message") | .timestamp as $t | .message as $m | (if ($m.content|type)=="string" then [{text:$m.content}] else ($m.content // []) end)[] |

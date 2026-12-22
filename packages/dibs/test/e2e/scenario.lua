@@ -45,7 +45,7 @@ local kinds = {
     -- The real `dibs setup opencode` path, then MCP pinned to the CLI under test, every permission allowed,
     -- and the model in opencode.json (the TUI has no --model flag).
     start = function(_, model)
-      sh({ "sh", "-c", [[cd "$1/work" && . "$1/env.sh" && dibs setup opencode >/dev/null && jq --arg d "$1/bin/dibs" --arg m "$2" '.mcp.dibs.command=[$d,"mcp"] | .permission="allow" | .model=$m' opencode.json > o.tmp && mv o.tmp opencode.json]], "sh", ROOT, model })
+      sh({ "sh", "-c", [[cd "$1/work" && . "$1/env.sh" && dibs setup opencode --yes >/dev/null && jq --arg d "$1/bin/dibs" --arg m "$2" '.mcp.dibs.command=[$d,"mcp"] | .permission="allow" | .model=$m' opencode.json > o.tmp && mv o.tmp opencode.json]], "sh", ROOT, model })
       return "opencode"
     end,
     ready = { "MCP" },
