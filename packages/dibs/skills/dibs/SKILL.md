@@ -21,7 +21,7 @@ Ask for installation consent before `dibs init --agent <host> --install-agent` o
 
 For enabled Things, use `dibs init --connect` after consent. Have the user enter the token through hidden TTY input or set `DIBS_THINGS_TOKEN` privately. Never ask for secrets in chat or pass them as CLI arguments. The read probe does not sync or authenticate the token for writes.
 
-Init runs doctor automatically, including the `global-home` check on `~/.dibs/`. Use `dibs doctor --json` for standalone read-only checks without commands, external contacts, locks, or writes. Init errors leave saved state intact; pending setup can exit 0, so inspect `globalHome`, `connection`, `agentSetup`, `doctor`, and their instructions in `init --json` output.
+Init runs doctor automatically, including the `global-home` check on `~/.dibs/`. Use `dibs doctor --json` for standalone read-only checks without external contacts, locks, or writes (the one command it runs is `git grep`, to find `dibs://` links). Init errors leave saved state intact; pending setup can exit 0, so inspect `globalHome`, `connection`, `agentSetup`, `doctor`, and their instructions in `init --json` output.
 
 After reload/restart, inspect your tool inventory for the task tools that `dibs doctor` names in its `agent-runtime` check, without invoking task tools or syncing. Report missing tools as unverified setup. Configuration evidence and installed packages do not prove tools loaded in this session. See the [setup reference](https://github.com/arobida/dibs#init-and-doctor).
 
@@ -59,8 +59,11 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 - Set `--human` only when the user asks you to create a task for a person. Write it as a vague goal or decision, and leave `--human` unset on agent work.
 - Keep the name short. Put details, context, and acceptance criteria in `--description`.
 - Run `start` before you begin a task. A started task stays claimed until `complete`. `start` refuses a task in two cases. If it is blocked by open tasks, call `todo_wait` with the blocker ids (the error names them), then start the task again. If another session claimed it and you did not create it, report the claim and stop; do not use `--force`. `--force` overrides a claim or block only for the session that created the task.
+- Run `dibs release <id> --yes` only when the user asks. It clears the claim, whoever holds it.
+- A completed task cannot be started again. Create a follow-up task.
 - Run `complete --result "..."` when the task is done. The result states what changed, in one line.
 - `ready` lists unblocked work. Pick from it before starting anything else.
+- When looking for work with `todo_list`, pass `open: true` to leave out completed tasks.
 - `list` and `ready` print one line per task. Add `--json` for machine-readable output.
 - `--global` writes to the global store instead of the project store. Use it only for tasks that span projects.
 
@@ -69,4 +72,5 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 - A project is the nearest folder, from the current folder upward, that has a `.dibs/` or `.agents/dibs/` folder. dibs works from any subfolder of the project.
 - A project is trusted when `DIBS_TRUST=1` is set, or when it has such a folder.
 - Trusted projects store tasks in the project. Untrusted projects use a temporary session store, which the CLI never writes into the repo.
-- `DIBS_SESSION` names the CLI claim owner (`cli:<DIBS_SESSION>`) and keys the temp store, which otherwise uses the current folder.
+- The CLI claim owner is `cli:` plus the first of `DIBS_SESSION`, `CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the agent name. Subagents that share a session id share a claim.
+- `DIBS_SESSION` also keys the temp store, which otherwise uses the current folder.

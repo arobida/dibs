@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Breaking: `dibs mcp --global` is rejected. Remove the flag from MCP server entries that pass it, or the server does not start.
+- Breaking: over HTTP (`dibs mcp --http`), `todo_status` is refused unless the server is started with `DIBS_SESSION`, and then all clients share that claim owner. Each HTTP request now gets its own session, so one client no longer counts as another's creator.
+- The CLI claim owner is `cli:` plus the first of `DIBS_SESSION`, `CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the agent name, so Codex and Claude Code sessions no longer share a claim. Claims made before the upgrade belong to `cli:codex` or `cli:claude-code`; the new session owners cannot complete those tasks, and `dibs release <id> --yes` frees them.
+- `dibs release <id> --yes` clears a task's claim, whoever holds it, and leaves the task started.
+- `start` refuses a completed task, even with `--force`. Create a new task for follow-up work.
+- `complete` names the tasks it unblocked; `--json` adds `unblocked`, a list of ids.
+- MCP and Pi `todo_list` take `open: true` to return only tasks that are not completed.
+- A blank task id is an error. Before, it could match any task.
+- `export` leaves out parent and blocker links to tasks that are not in the export, so the file imports cleanly, and lists them (`dropped` with `--json`).
+- `link` escapes `[`, `]` and `\` in task names, and `resolve` reads any link label.
+- `dibs://` links resolve in the current copy of a project (such as a git worktree) before the registered one.
+- `todo_link_add` skips headings inside code fences, keeps the file's mode and symlink, and no longer risks cutting the file short on a failed write.
+- `setup` and `setup --remove` leave a symlinked MCP config, or one with comments or trailing commas, unchanged and print the manual step. A rewritten config keeps its file mode.
+- `setup --remove` deletes the skill file only when it equals the shipped one, and keeps other files in its folder.
+- A read-only or sandboxed `~/.dibs` no longer stops commands, including `init`. A new or moved project is then not registered, `link` and `scope` fail for it, and `doctor` warns.
+- A cut-off last line in the project registry no longer corrupts it on the next registration, and two first runs no longer truncate it.
+- `scope` moves only `todos/` and `sync/` and keeps your other files in both folders. `scope --dry-run` creates no files.
+- `scope` and `migrate` wait for a running sync, and `sync` stops when the store was moved or deleted, so a move no longer duplicates tasks in Things.
+- A store with fields written by a newer dibs can be read but not changed, and `doctor` warns about it.
 - `vp run release` and `vp run bump` read the npm and JSR tokens from deadbolt (`.env.tpl`) instead of the macOS Keychain. Store them as deadbolt items `npm-token` and `jsr-token`.
 - `dibs prime` prints the workflow rule and up to 10 ready tasks; `--hook-json` wraps them for a Claude Code SessionStart hook. The Claude Code plugin runs it on startup, resume and compact, and `doctor` checks the hook is installed.
 - Breaking: dibs no longer reads `.pi-do/` or `~/.pi-do/`. Rename the folder to `.dibs/` (or `~/.dibs/`) to keep its tasks.

@@ -46,27 +46,28 @@ Root help lists commands in one screen. `dibs <command> --help` shows that comma
 | Command | Effect |
 |---|---|
 | `init [-y\|--yes] [--from dex] [--adapter things\|none] [--connect] [--install-agent] [--demo] [--dry-run]` | Initialize durable storage and guide optional setup (see [Init and doctor](#init-and-doctor)); `-y` accepts non-interactive defaults and disables Things unless configured; `--from dex` imports Dex tasks once |
-| `setup [pi\|claude-code\|codex\|opencode\|cursor] [--list] [--yes] [--dry-run]` | List agent setup status (`--list`) or configure a coding agent (`--yes` required to write) and run doctor |
+| `setup [pi\|claude-code\|codex\|opencode\|cursor] [--list] [--remove] [--yes] [--dry-run]` | List agent setup status (`--list`), configure a coding agent and run doctor, or remove that setup (`--remove`); `--yes` is required to write |
 | `demo [--agents 1\|3] [--dir path] [--dry-run]` | Set up the I ❤️‍🔥 DIBS demo (see [Try the demo](#try-the-demo)) |
 | `doctor [--agent <host>]` | Read-only installation and storage checks; warnings exit 0, errors exit 1 |
 | `list [--query q] [--human u\|me]` | List tasks |
 | `ready [--human u\|me]` | List tasks with no open blockers |
 | `create [<name>] [--name n] [--description d] [--parent id] [--blocked-by a,b] [--human u] [--idempotency-key k]` | Create a task; `--name` matches the positional; the same `--idempotency-key` returns the existing task |
-| `start [<id>] [--id id] [--force]`, `complete [<id>] [--id id] [--result r] [--force]` | Change status; re-`start` / re-`complete` under the same claim is a no-op unless `--force` updates a completed result; refuse another live owner's claim unless `--force` |
+| `start [<id>] [--id id] [--force]`, `complete [<id>] [--id id] [--result r] [--force]` | Change status; re-`start` / re-`complete` under the same claim is a no-op unless `--force` updates a completed result; refuse another live owner's claim unless `--force`; `start` refuses a completed task, even with `--force` (create a follow-up task); `complete` names the tasks it unblocked (`unblocked` ids with `--json`) |
+| `release [<id>] [--id id] --yes` | Clear a task's claim, whoever holds it, such as one left by an ended session; the task stays started |
 | `edit [<id>] [--id id] [--name n] [--description d] [--blocked-by a,b] [--human u]` | Edit a task; `--human ""` clears the human |
-| `import [<file>\|--stdin\|-]`, `export [file]` | Read or write todo.txt; `--stdin` or `-` imports from a pipe; export never overwrites a file |
+| `import [<file>\|--stdin\|-]`, `export [file]` | Read or write todo.txt; `--stdin` or `-` imports from a pipe; export never overwrites a file, and lists the parent and blocker links it left out because their task is not in the export (`dropped` with `--json`) |
 | `sync [--dry-run]` | Sync with the adapters enabled in config; an adapter that another process is syncing prints `skipped` and is not waited for |
 | `wait [<id...>] [--id id] [--timeout s]` | Block until the tasks complete (default 600 s); exit 2 if any are still open; `--json` includes `elapsed_seconds` |
 | `link [<id>] [--id id]`, `resolve [<url>] [--target url]` | Make or follow a `dibs://<project-id>/<task-id>` link; `resolve` also accepts the `[name](dibs://...)` Markdown that `link` prints |
 | `panel [current\|project\|completed] [--mine a,b]` | Print the task panel |
-| `mcp` | Serve the task tools over MCP (stdio) |
+| `mcp [--http [port]]` | Serve the task tools over MCP: stdio, or HTTP on `127.0.0.1` at `/mcp` (default port 7531); does not take `--global` |
 | `task <list\|ready\|create\|start\|complete\|edit\|wait> …` | Alias for the flat task verbs (MCP tools use `todo_*` names) |
 | `scope [project\|global] [--target …] [--yes] [--dry-run]`, `migrate [.dibs\|.agents/dibs] [--target …] [--yes] [--dry-run]` | Move the store (see [Storage](#storage)); only `.dibs` / `.agents/dibs` for migrate; `--yes` applies, `--dry-run` previews |
 | `-v, --version`, `-h, --help` | Print the version, root command list, or per-command help with Examples |
 
-To tie code or docs to a task, put the link in a one-line comment with a reason: `// @ref dibs://<project-id>/<task-id> - waits on the retry fix`. `dibs doctor` scans git-tracked files for `dibs://` links and warns about any link whose project or task is gone, whose project moved, or whose task is completed.
+To tie code or docs to a task, put the link in a one-line comment with a reason: `// @ref dibs://<project-id>/<task-id> - waits on the retry fix`. `dibs doctor` scans git-tracked files for `dibs://` links and warns about any link whose project or task is gone, whose project moved, or whose task is completed. A link resolves in the current copy of the project (such as a git worktree) when it has the link's project id, and otherwise in the registered project.
 
-Every command takes `--global` (use this project's store under `~/.dibs/projects/`) and `--json`. Mutation commands (`create`, `start`, `complete`, `edit`, `link`, and others) emit stable JSON objects when `--json` is set, so agents can chain with `jq` instead of parsing prose. `--agent <host>` selects the host for init setup and doctor checks without changing `DIBS_AGENT` creator identity. Ids accept a unique prefix: `start a1b` works when only one id starts with `a1b`.
+Every command except `mcp` takes `--global` (use this project's store under `~/.dibs/projects/`), and every command except `mcp` and `prime` takes `--json`. Mutation commands (`create`, `start`, `complete`, `release`, `edit`, `link`, and others) emit stable JSON objects when `--json` is set, so agents can chain with `jq` instead of parsing prose. `--agent <host>` selects the host for init setup and doctor checks without changing `DIBS_AGENT` creator identity. Ids accept a unique prefix: `start a1b` works when only one id starts with `a1b`.
 
 The CLI finds the project by walking up from the current directory to the nearest folder that holds a `.dibs/` or `.agents/dibs/` folder, so commands work from any subfolder. The home folder and `~/.dibs` never count. That folder is the project for trust, the store, the project name and registration. `DIBS_TRUST=1` trusts the current directory without such a folder. An untrusted directory gets the temp store.
 
@@ -75,12 +76,14 @@ The CLI finds the project by walking up from the current directory to the neares
 | `DIBS_AGENT` | Names the agent that creates or completes a task (`created_by`, `completed_by`) |
 | `DIBS_USER` | Sets your GitHub user; otherwise `git config github.user` or `gh` supplies it |
 | `DIBS_TRUST=1` | Trusts the current directory |
-| `DIBS_SESSION` | Names the CLI claim owner (`cli:<id>`) and keys the temp store, which otherwise uses the current folder |
+| `DIBS_SESSION` | Names the CLI claim owner (`cli:<id>`, ahead of the agent's session id), lets `todo_status` work over HTTP, and keys the temp store, which otherwise uses the current folder |
 | `DIBS_SCOPE`, `DIBS_FILE` | Override `scope` and `file` from config |
 | `DIBS_HOME` | Moves `~/.dibs` |
 | `DIBS_NO_POSTINSTALL` | Skips creating `~/.dibs` during package `postinstall` when set |
 
-`start` claims the task for the CLI session as `cli:` followed by `DIBS_SESSION`, `DIBS_AGENT` or `cli`. A CLI claim lasts until `complete` or `--force`, even after the CLI exits. `ready` hides tasks with a live claim. Pi and MCP claims last while their process lives.
+`start` claims the task for the CLI session as `cli:` followed by the first of `DIBS_SESSION`, `CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the agent name (`DIBS_AGENT`, else the detected agent, else `cli`). Subagents that share a session id share a claim. A CLI claim lasts until `complete`, `release` or a permitted `--force`, even after the CLI exits. `ready` hides tasks with a live claim. Pi and MCP claims last while their process lives.
+
+MCP and Pi `todo_list` take `open: true` to return only tasks that are not completed. Over HTTP, `todo_status` is refused unless the server was started with `DIBS_SESSION`, and then all clients share that claim owner; the other tools work without it.
 
 ## Init and doctor
 
@@ -100,15 +103,15 @@ Ask the user before passing `--install-agent`: the flag records prior consent. W
 - Codex: user MCP configuration plus a project skill. Setup inspects `codex mcp list --json` and runs `codex mcp add` only when `dibs` is absent.
 - Cursor and opencode: project skill and MCP files only, with no native panel installed by `init`.
 
-Existing skill files and conflicting configuration or server entries are preserved, not overwritten. Review pending instructions for manual action. Reload Pi or restart the selected host after setup.
+Existing skill files and conflicting configuration or server entries are preserved, not overwritten. Setup and `setup <agent> --remove` leave a Cursor or opencode MCP config that is a symlink, or has comments or trailing commas, unchanged, and print the entry to add or delete by hand. Removal also keeps a skill file that differs from the shipped one, including one from an older dibs version, and names it. Review pending instructions for manual action. Reload Pi or restart the selected host after setup.
 
-`init` owns installation and external connection operations, then runs [`doctor`](packages/dibs/src/core/doctor.ts). Standalone `dibs doctor` executes no commands, contacts no adapters, acquires no write locks, and writes no files. It checks Node version, global `~/.dibs/` readiness (`global-home`), storage, registry, identity, bounded agent configuration evidence, and enabled Things credential shape. Missing or incomplete `~/.dibs/` reports an error for durable scopes (`project`, `global`) and a warning for `temp` or explicit-file stores. Warnings exit 0; errors exit 1.
+`init` owns installation and external connection operations, then runs [`doctor`](packages/dibs/src/core/doctor.ts). Standalone `dibs doctor` runs one command (`git grep`, in a trusted project, to find `dibs://` links), contacts no adapters, acquires no write locks, and writes no files. It checks Node version, global `~/.dibs/` readiness (`global-home`), storage, registry, identity, bounded agent configuration evidence, and enabled Things credential shape. Missing or incomplete `~/.dibs/` reports an error for durable scopes (`project`, `global`) and a warning for `temp` or explicit-file stores, or when the folder cannot be written. It also warns when the registry folder is not writable and when the store has fields from a newer dibs. Warnings exit 0; errors exit 1.
 
 Saved storage is not rolled back when connection, agent setup, or verification fails; `init` exits 1 for those errors. Pending setup can exit 0. `init --json` emits one JSON document with `globalHome` (`{ dir, created }`), `connection`, `agentSetup`, and `doctor` results plus pending instructions. JSON mode does not prompt; inspect these results rather than treating exit 0 as completed setup.
 
 Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for the task tools that `dibs doctor` names in its `agent-runtime` check, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
 
-Doctor warns when CLI ownership falls back to a shared name. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change the [claim semantics](#cli).
+Doctor warns when CLI ownership falls back to a shared name, which happens when `DIBS_SESSION`, `CODEX_THREAD_ID` and `CLAUDE_CODE_SESSION_ID` are all unset. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change the [claim semantics](#cli).
 
 ## Try the demo
 
@@ -135,6 +138,8 @@ Each task is one JSON object per line:
 
 Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) line, carrying the dibs fields as `dibsid:`, `dibsstart:`, `dibsdesc:`, `dibsparent:`, `dibsresult:`, `dibsby:`, `dibsdone:`, `dibshuman:` and `dibsblocked:` tags. Import reads those tags back and skips `dibsid:`s already in the store. Export does not overwrite an existing file.
 
+A store with fields this version does not know, written by a newer dibs, can be read but not changed; upgrade dibs to change it.
+
 ## Storage
 
 | Scope | Todos file |
@@ -149,7 +154,9 @@ Export writes each task as a [todo.txt](https://github.com/todotxt/todo.txt) lin
 
 The project's `config.json` holds its id and its settings, and stays in the project in both scopes. The id keys the project's record in `~/.dibs/projects/projects.jsonl` (`id`, `name`, `path`, `scope`, `created`). Only `global` scope creates a folder under `~/.dibs/projects/`.
 
-`scope project|global` moves the `todos/` and `sync/` folders between the project and `~/.dibs/projects/<name>.<id>/`. `migrate .dibs|.agents/dibs` moves the whole project store folder and rejects any other target. Both run only in trusted projects, refuse to overwrite existing todos, preview with `--dry-run`, and require `--yes` on the CLI to apply.
+When `~/.dibs/` cannot be written, as inside some sandboxes, commands on a project store still work, but a new or moved project is not registered: `link` and `scope` fail until a dibs command runs where `~/.dibs/` is writable.
+
+`scope project|global` moves the `todos/` and `sync/` folders between the project and `~/.dibs/projects/<name>.<id>/`; other files stay where they are. `migrate .dibs|.agents/dibs` moves the whole project store folder and rejects any other target. Both run only in trusted projects, refuse to overwrite existing data, preview with `--dry-run` without creating files, and require `--yes` on the CLI to apply. A sync that finds the store moved stops with an error; run it again.
 
 ## Configuration
 
