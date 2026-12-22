@@ -46,6 +46,7 @@ const tool = (name: string, description: string, shape: Record<string, any>, act
 tool("todo_list", d.list, {
 	"query?": type("string | string[]").describe(d.query),
 	"ready?": type("boolean").describe(d.ready),
+	"open?": type("boolean").describe(d.open),
 	"human?": S(d.listHuman),
 });
 tool("todo_create", d.create, {

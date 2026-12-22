@@ -349,7 +349,7 @@ test("store records are validated; bad imports write nothing", async () => {
  const { runFile } = await import("../src/core/tasks.ts");
  const dir = mkdtempSync(`${(await import("node:os")).tmpdir()}/dibs-schema-`), file = `${dir}/t.jsonl`;
  try {
-  for (const [bad, why] of [["[]", "not an object"], ['{"id":"a","name":"a","completed":false,"started_at":null,"priority":"a"}', "bad priority"], ['{"id":"a","name":"a","completed":false,"started_at":null,"due":"x"}', "unknown key due"], ['{"id":"a","name":"","completed":false,"started_at":null}', "bad name"]]) {
+  for (const [bad, why] of [["[]", "not an object"], ['{"id":"a","name":"a","completed":false,"started_at":null,"priority":"a"}', "bad priority"], ['{"id":"a","name":"","completed":false,"started_at":null}', "bad name"]]) {
    writeFileSync(file, bad + "\n");
    expect(() => runFile(file, ["list"])).toThrow(`line 1: ${why}`);
   }

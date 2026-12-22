@@ -18,6 +18,7 @@ export const descriptions = {
 	id: "Task id, or any unique prefix (e.g. a1b2c3 for proj-a1b2c3)",
 	query: "Case-insensitive text to match in task id, name or description; an array matches tasks matching any item. Plain text: no OR/AND syntax",
 	ready: "Only tasks ready to work on",
+	open: "Only tasks not completed; pass open: true when looking for work",
 	listHuman: "Only tasks for this GitHub user; \"me\" for the current user",
 	name: "Task name, one line",
 	description: "Task details; \"\" if none",
@@ -43,7 +44,7 @@ const queries = (q: unknown): string[] => (Array.isArray(q) ? q : [q]).filter((x
 // An empty list result as a sentence, so an agent doesn't read [] as "those tasks don't exist" without knowing why.
 export function listNote(out: string, params: Record<string, any>): string {
 	if (out.trim() !== "[]") return out;
-	const q = queries(params.query), filters = [...(params.ready ? ["ready (open, unclaimed, unblocked)"] : []), ...(params.human != null && params.human !== "" ? [`human ${JSON.stringify(params.human)}`] : [])];
+	const q = queries(params.query), filters = [...(params.ready ? ["ready (open, unclaimed, unblocked)"] : []), ...(params.open ? ["open (not completed)"] : []), ...(params.human != null && params.human !== "" ? [`human ${JSON.stringify(params.human)}`] : [])];
 	if (!q.length && !filters.length) return "No tasks in this store yet.";
 	const what = [...(q.length ? [`query ${q.map((x) => JSON.stringify(x)).join(" or ")}`] : []), ...filters].join(", ");
 	return `No tasks match ${what}. A query is case-insensitive plain text matched against each task's id, name and description; pass an array to match any of several (e.g. ["proj-a1b2c3", "proj-d4e5f6"]). Words like OR are matched literally.`;
@@ -71,7 +72,8 @@ export async function runTool(ctx: Ctx, action: string, params: Record<string, a
 		await o.sync();
 		// An array query matches tasks that match any of its items; each item is plain text, not search syntax.
 		const filter = { query: queries(query), human: human || undefined };
-		return { text: listNote(JSON.stringify((p.ready ? readyTasks : listTasks)(file, filter)), p) };
+		const tasks = (p.ready ? readyTasks : listTasks)(file, filter);
+		return { text: listNote(JSON.stringify(p.open ? tasks.filter((t) => !t.completed) : tasks), p) };
 	}
 	const who = { claim: o.claim, force: !!force };
 	let r;

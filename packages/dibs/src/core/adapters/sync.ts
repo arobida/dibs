@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { type Task, toTask } from "../todo.ts";
 import { randomUUID } from "node:crypto";
 import { readJsonl, withLock } from "../util.ts";
-import { ParentError, listTasks, putTask } from "../tasks.ts";
+import { ParentError, checkWritable, listTasks, putTask, readTasks } from "../tasks.ts";
 
 // An external todo app. Tasks use dibs's shape; ids are the app's own.
 export interface Adapter {
@@ -35,6 +35,7 @@ export async function sync(file: string, base: string, adapter: Adapter, human: 
 	mkdirSync(join(base, "sync"), { recursive: true });
 	return withLock(linksFile, async () => {
 	checkStore();
+	checkWritable(readTasks(file)); // before the remote or links change: a half-done sync would duplicate tasks
 	const links = readJsonl(linksFile, toLink);
 	// Links are saved even if a later step throws, so created tasks are never duplicated next sync.
 	try {

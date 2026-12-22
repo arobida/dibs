@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
-import { checkName, clean, parseTodo, todoLine, toTask, type Task } from "./todo.ts";
+import { checkName, clean, parseTodo, todoLine, toTask, unknownKeys, type Task } from "./todo.ts";
 import { isAlive, withLock } from "./util.ts";
 import { waitFor } from "./watch.ts";
 import { formatResult } from "./format.ts";
@@ -64,12 +64,18 @@ export function readTasks(file: string): Task[] {
 			if (!line.trim()) return []; // blank lines (hand edits) are harmless
 			let record: any;
 			try { record = JSON.parse(line); } catch { throw new Error(`Invalid dibs JSONL record on line ${index + 1}`); }
-			try { return [toTask(record)]; } catch (error: any) { throw new Error(`Invalid dibs JSONL record on line ${index + 1}: ${error.message}`); }
+			try { return [toTask(record, true)]; } catch (error: any) { throw new Error(`Invalid dibs JSONL record on line ${index + 1}: ${error.message}`); }
 		});
 	} catch (error: any) { if (error.code !== "ENOENT") throw error; return []; }
 }
+/** Throws if any task has a field this version does not know: rewriting the store could lose a newer dibs's data. */
+export function checkWritable(items: Task[]): void {
+	const [field] = items.flatMap(unknownKeys);
+	if (field !== undefined) throw new Error(`unknown field ${field}: written by a newer dibs, upgrade to change this store`);
+}
 /** Replaces the file's tasks atomically. Callers that read first must hold the file lock. */
 export function saveTasks(file: string, items: Task[]): void {
+	checkWritable(items);
 	const temp = `${file}.${randomUUID()}.tmp`;
 	writeFileSync(temp, items.map((task) => JSON.stringify(clean(task)) + "\n").join(""), { mode: 0o600 });
 	renameSync(temp, file);
@@ -108,7 +114,9 @@ const locked = <T>(file: string, fn: () => T): Promise<T> => withLock(file, fn).
 /** Append the tasks `pick(existing)` returns, reading and writing under one lock. */
 export function addTasks(file: string, pick: (existing: Task[]) => Task[]): Promise<number> {
 	return locked(file, () => {
-		const items = readTasks(file), added = pick(items);
+		const items = readTasks(file);
+		checkWritable(items); // before pick: dex's strict validation would report a less useful error
+		const added = pick(items);
 		if (added.length) saveTasks(file, [...items, ...added]);
 		return added.length;
 	});
@@ -145,6 +153,7 @@ export function importTodos(file: string, text: string): Promise<number> {
 export function putTask(file: string, input: Task, expect?: object): Promise<Task> {
 	return locked(file, () => {
 		const items = readTasks(file);
+		checkWritable(items); // before the strict toTask below, which would call a stored field an input error
 		const task: Task = { ...input }; // the caller's object stays intact for a retry
 		const at = items.findIndex((item) => item.id === task.id);
 		const old = items[at];

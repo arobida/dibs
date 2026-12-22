@@ -84,7 +84,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 		name, label: "Tasks", description, parameters: { ...parameters, additionalProperties: false }, // unknown fields fail loudly instead of being dropped
 		// Shown to the user as one family (`todo › create …`); the model still sees flat tools.
 		renderCall(args: any, theme: Theme, context: any) {
-			const key = args.name ?? args.id ?? args.url ?? args.query ?? (args.ready ? "ready" : "");
+			const key = args.name ?? args.id ?? args.url ?? args.query ?? (args.ready ? "ready" : args.open ? "open" : "");
 			const text = context?.lastComponent ?? new Text("", 0, 0);
 			text.setText(`${theme.fg("toolTitle", theme.bold(`todo › ${action}`))} ${key}${args.status ? ` → ${args.status}` : ""}`);
 			return text;
@@ -94,6 +94,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	tool("todo_list", d.list, Type.Object({
 		query: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())], { description: d.query })),
 		ready: Type.Optional(Type.Boolean({ description: d.ready })),
+		open: Type.Optional(Type.Boolean({ description: d.open })),
 		human: Type.Optional(Type.String({ description: d.listHuman })),
 	}));
 	tool("todo_create", d.create, Type.Object({

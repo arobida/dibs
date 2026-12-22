@@ -6,7 +6,7 @@ import { readThingsToken, validToken } from "./adapters/things/index.ts";
 import { agentName } from "./identity.ts";
 import { dibsHome, globalHomeReady, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
 import { home } from "./util.ts";
-import { toTask } from "./todo.ts";
+import { toTask, unknownKeys } from "./todo.ts";
 import { agentChecks, detectAgent, type AgentHost } from "./agent-verification.ts";
 
 export interface DoctorCheck { name: string; status: "pass" | "warn" | "error"; message: string }
@@ -41,12 +41,14 @@ export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = 
 		try {
 			accessSync(file, constants.R_OK | constants.W_OK);
 			const lines = readFileSync(file, "utf8").split("\n");
+			const unknown = new Set<string>();
 			for (let i = 0; i < lines.length; i++) {
 				if (!lines[i].trim()) continue;
-				try { toTask(JSON.parse(lines[i])); }
+				try { for (const key of unknownKeys(toTask(JSON.parse(lines[i]), true))) unknown.add(key); }
 				catch { throw new Error(`Invalid task JSONL: ${file}:${i + 1}`); }
 			}
-			add("tasks", "pass", `Task store readable and writable; valid JSONL: ${file}`);
+			if (unknown.size) add("tasks", "warn", `Task store has unknown field(s) ${[...unknown].join(", ")}, written by a newer dibs; upgrade dibs to change it: ${file}`);
+			else add("tasks", "pass", `Task store readable and writable; valid JSONL: ${file}`);
 		} catch (error: any) {
 			add("tasks", "error", error.message?.startsWith("Invalid task JSONL:") ? error.message : `Task store missing or inaccessible: ${file}. Run dibs init for uninitialized storage; otherwise check permissions.`);
 		}

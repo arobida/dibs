@@ -24,10 +24,12 @@ export interface Task {
 const date = /^\d{4}-\d{2}-\d{2}$/;
 const optional = ["priority", "created", "completed_date", "description", "parent", "result", "claimed_by", "created_session", "created_by", "completed_by", "human", "idempotency_key"] as const;
 
-// Validates a parsed JSONL record and returns it as a Task; unknown keys are rejected so typos never pass silently.
-export function toTask(record: any): Task {
+// Validates a parsed JSONL record and returns it as a Task; unknown keys are rejected so typos never pass silently,
+// except when reading the store (`keepUnknown`), which may hold a newer dibs's fields.
+export function toTask(record: any, keepUnknown = false): Task {
 	if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("not an object");
-	for (const key of Object.keys(record)) if (!["id", "name", "completed", "started_at", "blocked_by", ...optional].includes(key)) throw new Error(`unknown key ${key}`);
+	const [extra] = keepUnknown ? [] : unknownKeys(record);
+	if (extra !== undefined) throw new Error(`unknown key ${extra}`);
 	if (typeof record.id !== "string" || !record.id) throw new Error("bad id");
 	if (typeof record.name !== "string" || !record.name.trim() || /[\r\n]/.test(record.name)) throw new Error("bad name");
 	if (typeof record.completed !== "boolean") throw new Error("bad completed");
@@ -41,7 +43,9 @@ export function toTask(record: any): Task {
 
 // Drops empty optional fields and writes keys in schema order, so records stay minimal and stable.
 const order = ["id", "name", "completed", "priority", "created", "completed_date", "started_at", "description", "parent", "result", "claimed_by", "created_session", "created_by", "completed_by", "human", "idempotency_key", "blocked_by"];
-export const clean = (task: Task): Task => Object.fromEntries(Object.entries(task).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).filter(([key, value]) => value !== undefined && (value !== "" || key === "name") && !(Array.isArray(value) && !value.length))) as Task;
+export const unknownKeys = (record: object): string[] => Object.keys(record).filter((key) => !order.includes(key));
+// Unknown keys keep even empty values, so saveTasks still sees them and refuses to drop them.
+export const clean = (task: Task): Task => Object.fromEntries(Object.entries(task).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).filter(([key, value]) => !order.includes(key) || value !== undefined && (value !== "" || key === "name") && !(Array.isArray(value) && !value.length))) as Task;
 
 export function parseTodo(line: string): Task {
 	const meta: Record<string, string> = {};
