@@ -298,15 +298,6 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 
 
 /** Blocks until every task (id or unique prefix) is completed, or timeoutMs/signal ends the wait. Returns the completed tasks, the full ids still open, and elapsed_seconds. */
-/** Resolves with tasks matching the filter that were blocked when called and are now unblocked; no timeout. Undefined if aborted. */
-export async function waitUnblocked(file: string, opts: { filter?: TaskFilter; signal?: AbortSignal } = {}): Promise<Task[] | undefined> {
-	const match = matcher(opts.filter ?? {});
-	const start = readTasks(file), waiting = new Set(start.filter((t) => match(t) && blocked(start, t)).map((t) => t.id));
-	return waitFor(file, () => {
-		const items = readTasks(file), freed = items.filter((t) => waiting.has(t.id) && !t.completed && !blocked(items, t));
-		return freed.length ? freed : undefined;
-	}, { signal: opts.signal });
-}
 export async function waitTasks(file: string, ids: string[], opts: { timeoutMs: number; signal?: AbortSignal }): Promise<{ done: Task[]; open: string[]; elapsed_seconds: number }> {
 	if (!ids.length) throw new Error("wait needs at least one task id");
 	const started = Date.now();
