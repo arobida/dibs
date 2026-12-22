@@ -111,7 +111,7 @@ export function addTasks(file: string, pick: (existing: Task[]) => Task[]): Prom
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** What a task action did; format.ts turns it into the reply text. */
-export type TaskResult = { action: "created" | "started" | "completed" | "edited"; task: Task; noop: boolean; forced?: boolean; changed?: string[]; claimed?: boolean };
+export type TaskResult = { action: "created" | "started" | "completed" | "edited"; task: Task; noop: boolean; forced?: boolean; changed?: string[]; claimed?: boolean; unblocked?: Task[] };
 type Who = { claim?: string; force?: boolean };
 
 /** Adds imported todo.txt lines whose dibsid is new; returns how many were added. A bad line imports nothing. */
@@ -224,6 +224,14 @@ export function startTask(file: string, ref: string, who: Who = {}): Promise<Tas
 	});
 }
 
+// Open and waiting on an open blocker or an open subtask.
+const blocked = (items: Task[], t: Task) => !t.completed && ((t.blocked_by ?? []).some((b) => items.find((i) => i.id === b)?.completed === false) || items.some((c) => c.parent === t.id && !c.completed));
+// Open tasks that `id` was the last open blocker of: explicit blocked_by, or a parent whose last open subtask was `id`.
+function unblockedBy(items: Task[], id: string): Task[] {
+	const parent = items.find((c) => c.id === id)?.parent;
+	return items.filter((t) => !t.completed && (t.blocked_by?.includes(id) || t.id === parent) && !blocked(items, t));
+}
+
 /** Completes a task and drops its claim. Already completed without force: noop. */
 export function completeTask(file: string, ref: string, opts: Who & { result?: string; completedBy?: string } = {}): Promise<TaskResult> {
 	return locked(file, () => {
@@ -233,7 +241,7 @@ export function completeTask(file: string, ref: string, opts: Who & { result?: s
 		task.claimed_by = undefined; task.completed = true; task.completed_date ||= today(); task.result = opts.result; task.completed_by = opts.completedBy;
 		items[index] = clean(task);
 		saveTasks(file, items);
-		return { action: "completed", task, noop: false } as TaskResult;
+		return { action: "completed", task, noop: false, unblocked: unblockedBy(items, task.id) } as TaskResult;
 	});
 }
 
@@ -290,6 +298,15 @@ export function runFile(file: string, args: string[]): string | Promise<string> 
 
 
 /** Blocks until every task (id or unique prefix) is completed, or timeoutMs/signal ends the wait. Returns the completed tasks, the full ids still open, and elapsed_seconds. */
+/** Resolves with tasks matching the filter that were blocked when called and are now unblocked; no timeout. Undefined if aborted. */
+export async function waitUnblocked(file: string, opts: { filter?: TaskFilter; signal?: AbortSignal } = {}): Promise<Task[] | undefined> {
+	const match = matcher(opts.filter ?? {});
+	const start = readTasks(file), waiting = new Set(start.filter((t) => match(t) && blocked(start, t)).map((t) => t.id));
+	return waitFor(file, () => {
+		const items = readTasks(file), freed = items.filter((t) => waiting.has(t.id) && !t.completed && !blocked(items, t));
+		return freed.length ? freed : undefined;
+	}, { signal: opts.signal });
+}
 export async function waitTasks(file: string, ids: string[], opts: { timeoutMs: number; signal?: AbortSignal }): Promise<{ done: Task[]; open: string[]; elapsed_seconds: number }> {
 	if (!ids.length) throw new Error("wait needs at least one task id");
 	const started = Date.now();

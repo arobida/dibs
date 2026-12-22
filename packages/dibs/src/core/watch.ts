@@ -17,7 +17,7 @@ export function watchFile(file: string, onChange: () => void, debounceMs = 200):
 }
 
 /** Resolves with check()'s first non-undefined value, re-checking on each change of `file`; undefined on timeout or abort. */
-export function waitFor<T>(file: string, check: () => T | undefined | Promise<T | undefined>, opts: { timeoutMs: number; signal?: AbortSignal }): Promise<T | undefined> {
+export function waitFor<T>(file: string, check: () => T | undefined | Promise<T | undefined>, opts: { timeoutMs?: number; signal?: AbortSignal }): Promise<T | undefined> {
 	const { timeoutMs, signal } = opts;
 	return new Promise((resolve, reject) => {
 		let done = false, running = false, again = false;
@@ -41,7 +41,8 @@ export function waitFor<T>(file: string, check: () => T | undefined | Promise<T 
 		if (signal?.aborted) return finish();
 		signal?.addEventListener("abort", onAbort);
 		try { stop = watchFile(file, () => void run()); } catch (e) { return finish(undefined, e ?? new Error("watch failed")); }
-		timer = setTimeout(async () => {
+		// No timeoutMs: wait until a check passes or the signal aborts.
+		if (timeoutMs !== undefined) timer = setTimeout(async () => {
 			// Last look covers an fs event the watcher missed; wait out any running check first.
 			while (running && !done) await new Promise((r) => setTimeout(r, 5));
 			if (done) return;
