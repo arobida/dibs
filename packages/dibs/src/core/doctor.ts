@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Ctx } from "./ctx.ts";
 import { readThingsToken, validToken } from "./adapters/things/index.ts";
-import { agentName } from "./identity.ts";
+import { agentName, cliOwner, cliOwnerVar } from "./identity.ts";
 import { dibsHome, globalHomeReady, localDir, projectRoot, readConfig, resolveLink, settings } from "./store.ts";
 import { home } from "./util.ts";
 import { toTask, unknownKeys } from "./todo.ts";
@@ -21,7 +21,7 @@ export interface DoctorReport {
 export function doctor(ctx: Ctx, global = false, agent: AgentHost | undefined = detectAgent()): DoctorReport {
 	const checks: DoctorCheck[] = agentChecks(projectRoot(ctx.cwd), agent);
 	const add = (name: string, status: DoctorCheck["status"], message: string) => checks.push({ name, status, message });
-	const report: DoctorReport = { ok: true, checks, identity: { creator: agentName(), owner: `cli:${process.env.DIBS_SESSION ?? agentName()}`, source: process.env.DIBS_SESSION !== undefined ? "DIBS_SESSION" : "shared fallback" } };
+	const report: DoctorReport = { ok: true, checks, identity: { creator: agentName(), owner: cliOwner(), source: cliOwnerVar() ?? "shared fallback" } };
 	add("node", Number(process.versions.node.split(".")[0]) >= 20 ? "pass" : "error", `Node ${process.versions.node}; requires Node >=20`);
 	if (report.identity.source === "shared fallback") add("identity", "warn", "CLI owner uses a shared fallback; set DIBS_SESSION for a distinct owner.");
 	try {

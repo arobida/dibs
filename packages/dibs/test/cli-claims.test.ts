@@ -11,7 +11,7 @@ const cwd = mkdtempSync(join(tmpdir(), "dibs-claims-"));
 mkdirSync(join(cwd, ".dibs"));
 const run = (agent: string, ...args: string[]) => {
 	const env = { ...process.env, DIBS_HOME: home, DIBS_TRUST: "1", DIBS_SCOPE: "project", DIBS_AGENT: agent } as Record<string, string | undefined>;
-	delete env.DIBS_SESSION;
+	delete env.DIBS_SESSION; delete env.CODEX_THREAD_ID; delete env.CLAUDE_CODE_SESSION_ID;
 	const p = spawnSync("node", [cli, ...args], { cwd, env });
 	return { out: String(p.stdout), err: String(p.stderr), code: p.status };
 };

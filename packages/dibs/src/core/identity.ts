@@ -6,6 +6,11 @@ import { detectAgent } from "./agent-verification.ts";
 
 export const agentName = () => process.env.DIBS_AGENT || detectAgent() || "cli";
 
+// First set (non-empty) variable that names a CLI claim owner; undefined means the shared fallback.
+const ownerVars = ["DIBS_SESSION", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"];
+export const cliOwnerVar = () => ownerVars.find((k) => process.env[k]);
+export const cliOwner = () => { const v = cliOwnerVar(); return `cli:${v ? process.env[v] : agentName()}`; };
+
 // GitHub username of the person at the keyboard: DIBS_USER, else git config, else gh; cached in <dibsHome>/user so the lookup runs at most once. Never throws.
 export async function ghUser(ctx: Ctx): Promise<string | undefined> {
 	if (process.env.DIBS_USER) return process.env.DIBS_USER;

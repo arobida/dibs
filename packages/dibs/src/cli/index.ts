@@ -17,7 +17,7 @@ import { checkName } from "../core/todo.ts";
 import { home } from "../core/util.ts";
 import { dibsHome, findRoot, globalHomeReady, initStore, link, migrate, projectRoot, resolveLink, setScope, openStore, settings, version } from "../core/store.ts";
 import { mergeDexTasks, readDexTasks } from "../core/imports/dex.ts";
-import { agentName, ghUser } from "../core/identity.ts";
+import { agentName, cliOwner, ghUser } from "../core/identity.ts";
 import { completeTask, createTask, editTask, exportTodos, importTodos, listTasks, readyTasks, releaseTask, runFile, splitIds, startTask, waitTasks } from "../core/tasks.ts";
 import { formatResult, taskLine } from "../core/format.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
@@ -38,7 +38,7 @@ const ctx: Ctx = {
 	})),
 };
 
-const cliClaim = `cli:${process.env.DIBS_SESSION ?? agentName()}`;
+const cliClaim = cliOwner();
 
 const globalFlags = new Set(["install-agent", "yes", "list", "demo", "agents", "dir", "connect", "agent", "adapter", "from", "global", "json", "help", "version", "query", "description", "parent", "blocked-by", "human", "name", "result", "mine", "force", "timeout", "dry-run", "remove", "stdin", "id", "target", "idempotency-key", "hook-json"]);
 
