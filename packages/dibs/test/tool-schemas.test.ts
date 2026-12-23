@@ -7,9 +7,9 @@ vi.mock("@modelcontextprotocol/server", () => ({
 		registerTool(name: string, config: any) { captured.zod[name] = config.inputSchema; captured.hints[name] = config.annotations; }
 		async connect() {}
 	},
-	WebStandardStreamableHTTPServerTransport: class {},
+	createMcpHandler() {},
 }));
-vi.mock("@modelcontextprotocol/server/stdio", () => ({ StdioServerTransport: class {} }));
+vi.mock("@modelcontextprotocol/server/stdio", () => ({ serveStdio: (create: () => unknown) => { create(); } }));
 vi.mock("@earendil-works/pi-tui", () => ({ truncateToWidth: (text: string) => text, Text: class { t = ""; setText(t: string) { this.t = t; } render() { return [this.t]; } } }));
 vi.mock("@earendil-works/pi-coding-agent", () => ({ getAgentDir: () => `${process.env.HOME}/.pi/agent` }));
 

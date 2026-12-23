@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { CLIENT_INFO_META_KEY, McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
-import { createMcpHonoApp, localhostHostValidation } from "@modelcontextprotocol/hono";
+import { CLIENT_INFO_META_KEY, createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { createMcpHonoApp } from "@modelcontextprotocol/hono";
 import { serve } from "@hono/node-server";
 import { type } from "arktype";
 import { descriptions as d, hints, runTool } from "../core/tools.ts";
@@ -126,14 +126,12 @@ server.registerTool("todo_wait", {
 return server;
 }
 
-if (opts.port === undefined) { await createServer().connect(new StdioServerTransport()); return; }
-const app = createMcpHonoApp();
-app.use("*", localhostHostValidation());
-app.all("/mcp", async (c) => {
-	// Stateless: a fresh server and transport per request.
-	const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-	await createServer().connect(transport);
-	return transport.handleRequest(c.req.raw, { parsedBody: (c as any).get("parsedBody") });
-});
+// The SDK's entry points serve both the 2025 and the 2026-07-28 protocol from one factory.
+if (opts.port === undefined) { serveStdio(createServer); return; }
+const app = createMcpHonoApp(); // checks Host and Origin
+// Stateless: a fresh server per request, closed when the client disconnects.
+// shortcut: a 2025 client's cancel is a separate request that cannot be matched to its call, so that call runs until disconnect or timeout; add sessions if a client needs it.
+const handler = createMcpHandler(createServer);
+app.all("/mcp", (c) => handler.fetch(c.req.raw, { parsedBody: (c as any).get("parsedBody") }));
 serve({ fetch: app.fetch, port: opts.port, hostname: "127.0.0.1" }, (i: { port: number }) => console.error(`dibs mcp: http://127.0.0.1:${i.port}/mcp`));
 }

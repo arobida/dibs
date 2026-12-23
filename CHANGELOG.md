@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `dibs mcp` also serves MCP protocol 2026-07-28, over stdio and HTTP. Clients on the 2025 versions work as before.
+- Over HTTP, `todo_wait` stops when the client disconnects. Before, it ran until its timeout, up to an hour. A 2025-protocol client that cancels but stays connected still has to wait for the timeout.
 - MCP and Pi `todo_list` cuts a list over 50 KB to whole tasks and ends it with an `{omitted, note}` object that says how to narrow it. `dibs list` still prints everything.
 - MCP and Pi tools say whether they are read-only or may overwrite data, so a host can skip needless confirmations. `todo_link`, `todo_link_resolve` and `todo_wait` are read-only; `todo_list` is not, because it syncs adapters.
 - MCP tools accept `null` for an optional field as not given, and a validation error names the expected type instead of repeating the field's description.
