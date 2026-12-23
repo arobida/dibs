@@ -123,3 +123,38 @@ test.each(configs)("%s rewrite keeps the file mode", async (agent, file) => {
 		}
 	} finally { process.umask(umask); }
 });
+
+test("opencode setup writes mcp.servers and removal leaves other servers", async () => {
+	const path = join(ctx.cwd, "opencode.json"), read = () => JSON.parse(readFileSync(path, "utf8"));
+	put(path, `{"mcp":{"old":{"type":"local","command":["old"]}}}`);
+	expect((await setup("opencode")).status).toBe("configured");
+	expect(read().mcp.old).toBeTruthy();
+	expect(read().mcp.servers.dibs).toMatchObject({ type: "local", environment: { DIBS_AGENT: "opencode" } });
+	expect(read().mcp.servers.dibs).not.toHaveProperty("enabled");
+	await removeAgent(ctx, "opencode");
+	expect(read()).toEqual({ mcp: { old: { type: "local", command: ["old"] } } });
+});
+
+test.each([["opencode.json", "mcp"], ["opencode.json", "mcp.servers"], ["opencode.jsonc", "mcp"], ["opencode.jsonc", "mcp.servers"]])("opencode setup keeps a dibs entry in %s under %s, and removal deletes it", async (file, key) => {
+	const path = join(ctx.cwd, file), servers = { dibs: { type: "local", command: ["mine"] } };
+	const text = JSON.stringify({ mcp: key === "mcp" ? servers : { servers } });
+	put(path, text);
+	if (file === "opencode.jsonc") put(join(ctx.cwd, "opencode.json"), "{}");
+	expect((await setup("opencode")).message).toContain(`Existing dibs MCP entry in ${path}`);
+	expect(readFileSync(path, "utf8")).toBe(text);
+	expect((await removeAgent(ctx, "opencode", { dryRun: true })).changedPaths).toContain(path);
+	expect(readFileSync(path, "utf8")).toBe(text);
+	await removeAgent(ctx, "opencode");
+	expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ mcp: {} });
+});
+
+test("opencode setup adds to an existing opencode.jsonc instead of creating opencode.json", async () => {
+	const path = join(ctx.cwd, "opencode.jsonc");
+	put(path, "{}");
+	expect((await setup("opencode")).changedPaths).toContain(path);
+	expect(existsSync(join(ctx.cwd, "opencode.json"))).toBe(false);
+});
+
+test("Cursor setup says how to approve the MCP server", async () => {
+	expect((await setup("cursor")).message).toContain("cursor-agent mcp enable dibs");
+});

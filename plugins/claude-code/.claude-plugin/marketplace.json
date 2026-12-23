@@ -1,6 +1,6 @@
 {
   "name": "dibs",
-  "description": "dibs task tracking skill for Claude Code.",
+  "description": "dibs task tracking for Claude Code.",
   "owner": { "name": "dibs" },
   "plugins": [
     { "name": "dibs", "source": "./", "description": "Track multi-step work as tasks with the dibs CLI." }

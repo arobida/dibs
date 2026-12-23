@@ -32,7 +32,8 @@ async function refresh($: EngineInterface, wait = false): Promise<boolean> {
     // The view or the session's tasks changed while the call was held: this reply is for the old ones.
     if ((await read($, view)) !== v || (await read($, mine)).length !== ids.length) return true
     // A quick unchanged reply means the server does not hold calls (dibs before `since`): leave it to the timer.
-    if (text === last) return (await $.clock.now()) - asked > 1000
+    // An empty panel is drawn even then: /clear, /resume and /branch reset $.state but not `last`.
+    if (text === last && (await read($, panel))) return (await $.clock.now()) - asked > 1000
     const p = JSON.parse(text) as Panel
     last = text
     await update($, panel, () => p)
@@ -53,6 +54,12 @@ async function follow($: EngineInterface) {
 }
 
 export const register: Register = on => {
+  // Redraw at once after /clear, /resume or /branch; session.start covers startup.
+  on('classic.SessionStart', async ($, e, next) => {
+    if (e.source !== 'startup') await refresh($)
+    return next(e)
+  })
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'todos',

@@ -398,6 +398,7 @@ test("session_shutdown releases claims; the creator may force over a live claim;
   await expect(run(a, { action: "start", id, force: true })).rejects.toThrow("only its creator");
   await handlers.session_shutdown({}, b);
   await run(a, { action: "start", id });
+  await handlers.session_shutdown({ reason: "reload" }, a); // /reload keeps the session, so it keeps its claims
   const ready = JSON.parse(await run(b, { action: "ready" }));
   expect(ready.map((t: any) => t.id)).not.toContain(id);
   await handlers.session_shutdown({}, a);

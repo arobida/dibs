@@ -22,7 +22,12 @@ cp -R dist/codex/skills/dibs ~/.agents/skills/   # or: ln -s "$PWD/dist/codex/sk
 
 ## Plugin
 
-`dist/codex/` is also a plugin root, holding `plugin.json` (portable format) and `skills/`. To ship it, add it to a marketplace (`.agents/plugins/marketplace.json`, entry `{"name":"dibs","source":{"source":"local","path":"./dist/codex"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}`), then `codex plugin marketplace add <root>` and `codex plugin add dibs@<marketplace-name>` (listed as `dibs:dibs`).
+The Codex plugin installs only the skill. Run `dibs setup codex --yes` in each project to get the task tools too. The plugin does not declare the MCP server because Codex starts plugin servers in its plugin cache folder, where dibs cannot find your project (checked on Codex 0.180.0).
+
+```sh
+codex plugin marketplace add arobida/dibs
+codex plugin add dibs@dibs
+```
 
 Docs: https://developers.openai.com/codex/skills, https://developers.openai.com/plugins/build/plugins
 

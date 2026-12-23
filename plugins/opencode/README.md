@@ -10,7 +10,7 @@ Run from your project root:
 npx -y @dibs.ai/dibs@latest setup opencode --yes
 ```
 
-If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup opencode --yes`. Setup initializes `.dibs/`, writes `.opencode/skills/dibs/SKILL.md`, and adds the `dibs` MCP server to `opencode.json`. It does not install the TUI panel package or edit `cli.json`.
+If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs setup opencode --yes`. Setup initializes `.dibs/`, writes `.opencode/skills/dibs/SKILL.md`, and adds the `dibs` MCP server to `opencode.json`, or to `opencode.jsonc` if only that file exists. It does not install the TUI panel package or edit `cli.json`.
 
 To check, start opencode in the project and ask it to load the `dibs` skill, or type `@dibs`. The command `opencode debug skill` does not exist in v2.3.0.
 
@@ -35,7 +35,7 @@ Docs: https://opencode.ai/docs/skills/ (opencode also scans `.claude/skills` and
 To configure the MCP server manually, add this to `opencode.json`:
 
 ```json
-{"mcp":{"dibs":{"type":"local","command":["npx","-y","@dibs.ai/dibs@latest","mcp"]}}}
+{"mcp":{"servers":{"dibs":{"type":"local","command":["npx","-y","@dibs.ai/dibs@latest","mcp"],"environment":{"DIBS_AGENT":"opencode"}}}}}
 ```
 
 If `@dibs.ai/dibs` is installed globally, use `"command": ["dibs", "mcp"]`.
