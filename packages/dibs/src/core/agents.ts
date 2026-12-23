@@ -12,7 +12,7 @@ interface HostSpec {
 	/** Build the dibs entry from the mcp command. */
 	entry(mcp: string[]): unknown;
 	/** The dibs command (argv) declared by an existing entry. */
-	command(server: any): unknown;
+	command: (server: any) => unknown;
 }
 
 const mcpServers = { mcpKey: "mcpServers", command: (s: any) => [s?.command, ...(Array.isArray(s?.args) ? s.args : [])] } as const;

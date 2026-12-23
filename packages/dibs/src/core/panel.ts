@@ -38,4 +38,4 @@ export const glyph = { done: "✓", started: "◐", open: "○" } as const;
 // Plain-text form, for status lines and terminals without a widget API.
 // shortcut: truncates by code point, so wide characters can overflow; use a width-aware helper if that matters.
 export const panelText = (p: Panel, width?: number) => [p.title, ...(p.empty ? [`  ${p.empty}`] : p.rows.map((r) => `  ${glyph[r.state]} #${r.id} ${r.name}`)), ...(p.more ? [`  +${p.more} more`] : [])]
-	.map((line) => { const cps = [...line]; return width && cps.length > width ? `${cps.slice(0, width - 1).join("")}…` : line; }).join("\n");
+	.map((line) => { const cps = Array.from(line); return width && cps.length > width ? `${cps.slice(0, width - 1).join("")}…` : line; }).join("\n");

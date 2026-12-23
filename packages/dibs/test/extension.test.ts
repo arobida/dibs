@@ -1,5 +1,5 @@
 import { expect, vi, test } from "vite-plus/test";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync as rfs } from "node:fs";
 
 vi.mock("@earendil-works/pi-tui", () => ({ truncateToWidth: (text: string) => text, Text: class { t = ""; setText(t: string) { this.t = t; } render() { return [this.t]; } } }));
@@ -227,7 +227,7 @@ test("todo.txt import/export round-trips through structured records", async () =
 
 test("audit regressions: names, options, dates, refresh, export ~", async () => {
  const { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } = await import("node:fs");
- const { tmpdir, homedir } = await import("node:os");
+ const { tmpdir } = await import("node:os");
  const { join } = await import("node:path");
  const dir = mkdtempSync(join(tmpdir(), "dibs-audit-"));
  const previous = { file: process.env.DIBS_FILE };
@@ -255,13 +255,13 @@ test("audit regressions: names, options, dates, refresh, export ~", async () => 
 });
 
 test("current view shows subtasks of session tasks but not unrelated new tasks", async () => {
- let start: any, widget: any, tool: any;
+ let start: any, widget: any;
  const tasks = [{ id: "a", name: "mine", completed: false, started_at: "t" }, { id: "b", name: "sub", completed: false, started_at: null, parent_id: "a" }, { id: "c", name: "subsub", completed: false, started_at: null, parent_id: "b" }, { id: "d", name: "unrelated", completed: false, started_at: null }];
  const { mkdtempSync, writeFileSync } = await import("node:fs");
  const prev = process.env.DIBS_FILE; process.env.DIBS_FILE = `${mkdtempSync(`${(await import("node:os")).tmpdir()}/dibs-view-`)}/t.jsonl`;
  writeFileSync(process.env.DIBS_FILE, tasks.map((t: any) => JSON.stringify({ ...t, parent_id: undefined, parent: t.parent_id })).join("\n") + "\n");
  try {
-  extension({ registerTool: (t: any) => tool = shimTool(t), registerCommand() {}, registerShortcut() {}, appendEntry() {}, on: (e: string, h: any) => { if (e === "session_start") start = h; } } as any);
+  extension({ registerTool() {}, registerCommand() {}, registerShortcut() {}, appendEntry() {}, on: (e: string, h: any) => { if (e === "session_start") start = h; } } as any);
   const ctx = { cwd: process.cwd(), hasUI: true, isProjectTrusted: () => false, ui: { setWidget: (_k: string, f: any) => widget = f, notify() {} }, sessionManager: { getSessionId: () => "s", getEntries: () => [{ type: "custom", customType: "dex-current", data: { id: "a" } }] } };
   await start({}, ctx);
   const out = widget({ requestRender() {} }, { fg: (_c: string, x: string) => x, strikethrough: (x: string) => x }).render(200).join("\n");
@@ -298,7 +298,7 @@ test.skipIf(process.platform !== "darwin")("Things adapter: writes via URL schem
   const url = new URL(args[1]); urls.push(args[1]);
   const p = Object.fromEntries(url.searchParams);
   if (url.pathname === "/json") { const [{ type, attributes: a }] = JSON.parse(p.data); expect([type, a.title]).toEqual(["project", "proj"]); project = true; const t = a.items[0].attributes; todos.push({ id: "T1", name: t.title, notes: t.notes, status: "open" }); }
-  else if (url.pathname === "/add") expect(p.list).toBe("proj"), todos.push({ id: "T1", name: p.title, notes: p.notes, status: p.completed === "true" ? "completed" : "open" });
+  else if (url.pathname === "/add") { expect(p.list).toBe("proj"); todos.push({ id: "T1", name: p.title, notes: p.notes, status: p.completed === "true" ? "completed" : "open" }); }
   else { const t = todos.find((x) => x.id === p.id); if (p["auth-token"] !== "tok") throw new Error("bad token"); if (p.notes !== undefined) t.notes = p.notes; if (p.completed) t.status = p.completed === "true" ? "completed" : "open"; }
   return { code: 0, stdout: "", stderr: "" };
  };
@@ -346,7 +346,7 @@ test("config.json is JSONC, reading never rewrites $schema", async () => {
  expect(() => readConfig(dir)).toThrow("Invalid JSON");
  // Every adapter has a schema and every $ref resolves.
  const schema = JSON.parse(readFileSync("schema.json", "utf8"));
- const refs = Object.values(schema.properties.adapters.properties).map((p: any) => p.$ref).filter(Boolean);
+ const refs: string[] = Object.values(schema.properties.adapters.properties).map((p: any) => p.$ref).filter(Boolean);
  expect(refs.sort()).toEqual(readdirSync("src/core/adapters", { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "dex").map((d) => `src/core/adapters/${d.name}/${d.name}.schema.json`).sort());
  for (const ref of refs) expect(JSON.parse(readFileSync(ref, "utf8")).type).toBe("object");
 });
@@ -424,7 +424,7 @@ test("session_shutdown releases claims; the creator may force over a live claim;
   expect(await run(a, { action: "list", human: "nobody" })).toContain('No tasks match human "nobody"');
   expect(await run(a, { action: "complete", id, result: "ok" })).toBe(`Completed task ${id} "shared"; result: ok`);
  } finally {
-  for (const [k, v] of [["DIBS_HOME", env.home], ["DIBS_FILE", env.file], ["DIBS_SCOPE", env.scope]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  for (const [k, v] of [["DIBS_HOME", env.home], ["DIBS_FILE", env.file], ["DIBS_SCOPE", env.scope]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   rmSync(dir, { recursive: true, force: true });
  }
 });

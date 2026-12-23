@@ -22,7 +22,7 @@ async function sync() {
 	try {
 		const { file, settings: s } = openStore(ctx);
 		for (const r of await syncAll(ctx, s, file)) if (r.error) console.error(`${r.name}: sync failed: ${(r.error as Error).message ?? r.error}`);
-	} catch (e) { console.error(`sync failed: ${e}`); }
+	} catch (e) { console.error(`sync failed: ${String(e)}`); }
 }
 
 const S = (desc: string) => type("string").describe(desc);

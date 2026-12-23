@@ -65,7 +65,7 @@ const commandFlags: Record<string, Set<string>> = {
 	mcp: new Set(["agent"]),
 	scope: new Set(["target", "yes", "dry-run", "json", "global", "agent"]),
 	migrate: new Set(["target", "yes", "dry-run", "json", "global", "agent"]),
-	task: new Set([...globalFlags]),
+	task: new Set(globalFlags),
 };
 
 const taskAliases = new Set(["list", "ready", "create", "start", "complete", "edit", "wait"]);

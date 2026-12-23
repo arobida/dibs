@@ -55,7 +55,7 @@ export default Plugin.define({
 			const full = /task (\S+) "/.exec(out)?.[1]
 			const parent = /; parent ([^\s;]+)/.exec(out)?.[1]
 			if (full && /todo_(edit|status)$/.test(hit.tool)) mine.add(full)
-			else if (full && /todo_create$/.test(hit.tool) && parent && mine.has(parent)) mine.add(full)
+			else if (full && hit.tool.endsWith("todo_create") && parent && mine.has(parent)) mine.add(full)
 			clearTimeout(timer)
 			timer = setTimeout(refresh, 200)
 		})

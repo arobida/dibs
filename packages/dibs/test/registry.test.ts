@@ -96,7 +96,7 @@ const listAll = (cwds: string[]) => Promise.all(cwds.map((cwd) => new Promise<vo
 	p.on("error", fail).on("close", (code) => code === 0 ? done() : fail(new Error(stderr)));
 })));
 const records = () => readFileSync(registryFile(), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-const idOf = (ctx: Ctx) => readConfig(join(ctx.cwd, ".dibs")).id;
+const idOf = (ctx: Ctx): string => readConfig(join(ctx.cwd, ".dibs")).id!;
 
 // `list` does not print the id, so each process opens the store at one shared instant and prints what it used.
 const openTogether = (cwd: string, at = Date.now() + 700) => Promise.all(Array.from({ length: 6 }, () => new Promise<string>((done, fail) => {
@@ -121,5 +121,5 @@ test("simultaneous first runs with a read-only DIBS_HOME agree on one project id
 test("simultaneous first runs register every project once", async () => {
 	const many = ["a", "b", "c", "d", "e"].map(project), one = project("one");
 	await listAll([...many.map((c) => c.cwd), ...Array(5).fill(one.cwd)]);
-	expect(records().map((r) => r.id).sort()).toEqual([...many, one].map(idOf).sort());
+	expect(records().map((r): string => r.id).sort()).toEqual([...many, one].map(idOf).sort());
 });

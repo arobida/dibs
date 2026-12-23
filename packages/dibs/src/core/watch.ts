@@ -25,7 +25,7 @@ export function waitFor<T>(file: string, check: () => T | undefined | Promise<T 
 		const finish = (v?: T, err?: unknown) => {
 			if (done) return;
 			done = true; stop(); clearTimeout(timer); signal?.removeEventListener("abort", onAbort);
-			err !== undefined ? reject(err) : resolve(v);
+			if (err !== undefined) reject(err); else resolve(v);
 		};
 		const onAbort = () => finish();
 		// Serialized: a change during a running check queues exactly one re-run.

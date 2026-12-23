@@ -40,7 +40,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	function syncAll(ctx: ExtensionContext, global = false): Promise<void> {
 		const { file, settings: s } = openStore(toCtx(pi, ctx), { global });
 		syncing = syncing.catch(() => {}).then(async () => {
-			for (const r of await syncAllCore(toCtx(pi, ctx), s, file)) if (r.error && ctx.hasUI) ctx.ui.notify(`Tasks: ${r.name} sync failed: ${r.error}`, "error");
+			for (const r of await syncAllCore(toCtx(pi, ctx), s, file)) if (r.error && ctx.hasUI) ctx.ui.notify(`Tasks: ${r.name} sync failed: ${String((r.error as Error).message ?? r.error)}`, "error");
 		});
 		return syncing;
 	}
@@ -87,7 +87,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 		// Track the full id from the result: the call may have used a short prefix.
 		if (task && (action !== "create" || (task.parent && mine.has(task.parent)))) track(task.id);
 		// The change is already saved; a failed reload must not make the agent retry it.
-		try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); }
+		try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${String(error)}`, "error"); }
 		return text;
 	}
 	const Id = Type.String({ description: d.id });
@@ -162,13 +162,13 @@ export default function taskPanel(pi: ExtensionAPI) {
 				await refresh(ctx);
 				const list = shown();
 				ctx.ui.notify(list.length ? list.map((t) => `${t.completed ? "✓" : t.started_at ? "◐" : "○"} #${t.id} ${t.name}`).join("\n") : "No todos yet. Ask the agent to add some!", "info");
-			} catch (error) { ctx.ui.notify(`Tasks: ${error}`, "error"); }
+			} catch (error) { ctx.ui.notify(`Tasks: ${String(error)}`, "error"); }
 		},
 	});
 	pi.registerShortcut("ctrl+shift+t", { description: "Toggle tasks", handler: async () => { collapsed = !collapsed; tui?.requestRender(); } });
 	pi.registerShortcut("ctrl+shift+v", { description: "Cycle task view (current/project/completed)", handler: async () => { view = views[(views.indexOf(view) + 1) % views.length]; tui?.requestRender(); } });
 	pi.on("session_shutdown", async (_event, ctx) => { closeLive(); try { await releaseClaims(openStore(toCtx(pi, ctx)).file, claim(ctx)); } catch {} });
-	pi.on("session_start", async (_event, ctx) => { closeLive(); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); } });
+	pi.on("session_start", async (_event, ctx) => { closeLive(); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${String(error)}`, "error"); } });
 	// Reload the store before each prompt so tasks other agents wrote show up; adapters sync on task tool calls, not here.
 	pi.on("before_agent_start", async (_event, ctx) => { try { await refresh(ctx); } catch {} });
 }

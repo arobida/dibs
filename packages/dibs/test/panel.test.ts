@@ -20,7 +20,7 @@ test("project and completed views, overflow and empty text", () => {
 test("panelText truncates rows to the given width", () => {
 	const p = panel([t("a", { name: "x".repeat(240) })], "project", new Set());
 	const lines = panelText(p, 40).split("\n");
-	expect(Math.max(...lines.map((l) => [...l].length))).toBe(40);
+	expect(Math.max(...lines.map((l) => Array.from(l).length))).toBe(40);
 	expect(lines[1].endsWith("…")).toBe(true);
 	expect(panelText(p)).toContain("x".repeat(240));
 });

@@ -47,7 +47,7 @@ test("dibs links round-trip, survive a move, and refuse unregistered stores", as
   process.env.DIBS_FILE = join(parent, "x.jsonl");
   expect(() => link(ctxAt(b), id)).toThrow("explicit-file");
  } finally {
-  for (const [k, v] of [["DIBS_HOME", previous.home], ["DIBS_FILE", previous.file]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  for (const [k, v] of [["DIBS_HOME", previous.home], ["DIBS_FILE", previous.file]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   rmSync(home, { recursive: true, force: true });
   rmSync(parent, { recursive: true, force: true });
  }
@@ -68,7 +68,7 @@ test("link is refused for a store set via config.file", async () => {
   const id = /Created task (\S+)/.exec(await runFile(storeFile(ctx, s), ["create", "T"]))![1];
   expect(() => link(ctx, id)).toThrow("explicit-file");
  } finally {
-  for (const [k, v] of [["DIBS_HOME", previous.home], ["DIBS_FILE", previous.file]] as const) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  for (const [k, v] of [["DIBS_HOME", previous.home], ["DIBS_FILE", previous.file]] as const) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   rmSync(home, { recursive: true, force: true });
   rmSync(cwd, { recursive: true, force: true });
  }
@@ -112,7 +112,7 @@ test("resolveLink accepts link's Markdown output and doctor flags stale links", 
   expect(c.message).toContain("a.ts:1:");
   expect(c.message).toContain("task completed");
  } finally {
-  previous === undefined ? delete process.env.DIBS_HOME : (process.env.DIBS_HOME = previous);
+  if (previous === undefined) delete process.env.DIBS_HOME; else process.env.DIBS_HOME = previous;
   rmSync(home, { recursive: true, force: true });
   rmSync(cwd, { recursive: true, force: true });
  }
