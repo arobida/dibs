@@ -53,6 +53,7 @@
 - With `--json`, CLI errors print `{"error": "..."}` on stdout (exit 1). Unknown flags print `Unknown flag: --x` and the command's `--help`. `export --json` prints `{action, file, count, skipped}` (plus `text` without a file); `export <file>` prints the count.
 - The Hello World task in a new store gets a project-prefixed id (`proj-1a2b3c`), not a UUID. `demo --dir` accepts a folder holding only an empty `.dibs/`.
 - `dibs panel` truncates rows to the terminal width (`COLUMNS`). Help lines fit in 100 columns. `init` prompts print no cursor escapes under `NO_COLOR=1` or `TERM=dumb`. `doctor` lists each config path once.
+- The opencode panel follows the todos file, so changes from other agents show up right away. Before, it re-read the file every 3 seconds.
 
 ## 0.1.8
 
