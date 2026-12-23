@@ -65,7 +65,7 @@ If Things sync is enabled in config, run `dibs sync` before reading tasks and af
 - `ready` lists unblocked work. Pick from it before starting anything else.
 - When looking for work with `todo_list`, pass `open: true` to leave out completed tasks.
 - `list` and `ready` print one line per task. Add `--json` for machine-readable output.
-- `--global` writes to the global store instead of the project store. Use it only for tasks that span projects.
+- `--global` uses this project's store under `~/.dibs/projects/` instead of the one in the project folder. Each project has its own global store, so do not use it to share tasks between projects.
 
 ## Trust and storage
 

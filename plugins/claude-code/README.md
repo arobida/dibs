@@ -1,6 +1,6 @@
 # dibs for Claude Code
 
-This Claude Code plugin ships the shared `dibs` skill and MCP server. It requires Node 20+; the MCP server runs `dibs mcp` if installed globally, or `npx -y @dibs.ai/dibs@latest mcp`.
+The Claude Code plugin gives Claude Code the shared `dibs` skill, the MCP tools, a session hook and a task panel. It requires Node 20+; the MCP server runs `dibs mcp` if installed globally, or `npx -y @dibs.ai/dibs@latest mcp`.
 
 ## Install
 
@@ -10,7 +10,7 @@ Run `dibs setup claude-code --yes`, or install directly inside Claude Code:
 /plugin install dibs --marketplace arobida/dibs
 ```
 
-That needs Claude Code 2.1.275 or later. On older versions, run `/plugin marketplace add arobida/dibs`, then `/plugin install dibs@dibs`. The remote install ships the skill and the MCP tools but not the task panel. Stable GitHub Releases also attach `dibs-claude-code-<version>.tar.gz` (the `vp run build:agent claude-code` tree) for offline or local marketplace installs.
+That needs Claude Code 2.1.275 or later. On older versions, run `/plugin marketplace add arobida/dibs`, then `/plugin install dibs@dibs`. The remote install ships the skill and the MCP tools but not the session hook or the task panel. Stable GitHub Releases also attach `dibs-claude-code-<version>.tar.gz` (the `vp run build:agent claude-code` tree) for offline or local marketplace installs.
 
 To install from a checkout, with the panel:
 
@@ -34,6 +34,12 @@ The plugin registers the MCP server. To add it without the plugin, put this in `
 ```
 
 If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), use `"command": "dibs", "args": ["mcp"]`.
+
+## Session hook
+
+The plugin runs `npx -y @dibs.ai/dibs@latest prime --hook-json` when a session starts, resumes or is compacted. In a trusted project, the hook gives Claude the dibs workflow rule and up to 10 ready tasks. In an untrusted folder it adds nothing.
+
+The hook needs a dibs release that has the `prime` command, which 0.1.8 does not. It always runs the npm `latest` version, even when another version is installed globally.
 
 ## Task panel
 

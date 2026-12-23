@@ -27,7 +27,7 @@ The CLI works from any folder. Outside an initialized project it uses a temp sto
 | Agent | What it gets | Setup |
 |---|---|---|
 | Pi | `dibs` skill, task tools, `/todos` command, task panel | [plugins/pi](plugins/pi/README.md) |
-| Claude Code | `dibs` skill, MCP tools, task panel | [plugins/claude-code](plugins/claude-code/README.md) |
+| Claude Code | `dibs` skill, MCP tools, session hook, task panel | [plugins/claude-code](plugins/claude-code/README.md) |
 | Codex | `dibs` skill, MCP tools | [plugins/codex](plugins/codex/README.md) |
 | opencode | `dibs` skill, MCP tools, task panel (added to `cli.json` by hand) | [plugins/opencode](plugins/opencode/README.md) |
 | Cursor | `dibs` skill, MCP tools | [plugins/cursor](plugins/cursor/README.md) |
@@ -49,10 +49,10 @@ Root help lists commands in one screen. `dibs <command> --help` shows that comma
 | `setup [pi\|claude-code\|codex\|opencode\|cursor] [--list] [--remove] [--yes] [--dry-run]` | List agent setup status (`--list`), configure a coding agent and run doctor, or remove that setup (`--remove`); `--yes` is required to write |
 | `demo [--agents 1\|3] [--dir path] [--dry-run]` | Set up the I ❤️‍🔥 DIBS demo (see [Try the demo](#try-the-demo)) |
 | `doctor [--agent <host>]` | Read-only installation and storage checks; warnings exit 0, errors exit 1 |
-| `list [--query q] [--human u\|me]` | List tasks |
-| `ready [--human u\|me]` | List tasks with no open blockers |
+| `list [--open] [--query q] [--human u\|me]` | List tasks; `--open` leaves out completed ones |
+| `ready [--human u\|me]` | List open tasks that are unclaimed and have no open blockers |
 | `create [<name>] [--name n] [--description d] [--parent id] [--blocked-by a,b] [--human u] [--idempotency-key k]` | Create a task; `--name` matches the positional; the same `--idempotency-key` returns the existing task |
-| `start [<id>] [--id id] [--force]`, `complete [<id>] [--id id] [--result r] [--force]` | Change status; re-`start` / re-`complete` under the same claim is a no-op unless `--force` updates a completed result; refuse another live owner's claim unless `--force`; `start` refuses a completed task, even with `--force` (create a follow-up task); `complete` names the tasks it unblocked (`unblocked` ids with `--json`) |
+| `start [<id>] [--id id] [--force]`, `complete [<id>] [--id id] [--result r] [--force]` | Change status (see [Start and complete rules](#start-and-complete-rules)); `complete` names the tasks it unblocked (`unblocked` ids with `--json`) |
 | `release [<id>] [--id id] --yes` | Clear a task's claim, whoever holds it, such as one left by an ended session; the task stays started |
 | `edit [<id>] [--id id] [--name n] [--description d] [--blocked-by a,b] [--human u]` | Edit a task; `--human ""` clears the human |
 | `import [<file>\|--stdin\|-]`, `export [file]` | Read or write todo.txt; `--stdin` or `-` imports from a pipe; export never overwrites a file, and lists the parent and blocker links it left out because their task is not in the export (`dropped` with `--json`) |
@@ -60,6 +60,7 @@ Root help lists commands in one screen. `dibs <command> --help` shows that comma
 | `wait [<id...>] [--id id] [--timeout s]` | Block until the tasks complete (default 600 s); exit 2 if any are still open; `--json` includes `elapsed_seconds` |
 | `link [<id>] [--id id]`, `resolve [<url>] [--target url]` | Make or follow a `dibs://<project-id>/<task-id>` link; `resolve` also accepts the `[name](dibs://...)` Markdown that `link` prints |
 | `panel [current\|project\|completed] [--mine a,b]` | Print the task panel |
+| `prime [--hook-json]` | Print the workflow rule and up to 10 ready tasks for an agent's session context; prints nothing in an untrusted folder; `--hook-json` wraps the text for a Claude Code SessionStart hook |
 | `mcp [--http [port]]` | Serve the task tools over MCP: stdio, or HTTP on `127.0.0.1` at `/mcp` (default port 7531); does not take `--global` |
 | `task <list\|ready\|create\|start\|complete\|edit\|wait> …` | Alias for the flat task verbs (MCP tools use `todo_*` names) |
 | `scope [project\|global] [--target …] [--yes] [--dry-run]`, `migrate [.dibs\|.agents/dibs] [--target …] [--yes] [--dry-run]` | Move the store (see [Storage](#storage)); only `.dibs` / `.agents/dibs` for migrate; `--yes` applies, `--dry-run` previews |
@@ -80,6 +81,14 @@ The CLI finds the project by walking up from the current directory to the neares
 | `DIBS_SCOPE`, `DIBS_FILE` | Override `scope` and `file` from config |
 | `DIBS_HOME` | Moves `~/.dibs` |
 | `DIBS_NO_POSTINSTALL` | Skips creating `~/.dibs` during package `postinstall` when set |
+
+### Start and complete rules
+
+- `start` and `complete` refuse a task that another live session claimed or that has open blockers. `--force` overrides both, but only for the session that created the task; anyone may force a task with no recorded creator session.
+- `start` refuses a completed task, even with `--force`. Create a new task for follow-up work.
+- Repeating `start` or `complete` under the same claim changes nothing. `complete --force` updates the result of a completed task.
+
+### Claims
 
 `start` claims the task for the CLI session as `cli:` followed by the first of `DIBS_SESSION`, `CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the agent name (`DIBS_AGENT`, else the detected agent, else `cli`). Subagents that share a session id share a claim. A CLI claim lasts until `complete`, `release` or a permitted `--force`, even after the CLI exits. `ready` hides tasks with a live claim. Pi and MCP claims last while their process lives.
 
@@ -111,7 +120,7 @@ Saved storage is not rolled back when connection, agent setup, or verification f
 
 Configuration evidence does not prove package installation or tools loaded in the current session. The agent must inspect its available tool inventory for the task tools that `dibs doctor` names in its `agent-runtime` check, without invoking task tools or syncing. Standalone doctor cannot prove runtime registration; see [`agent-verification.ts`](packages/dibs/src/core/agent-verification.ts).
 
-Doctor warns when CLI ownership falls back to a shared name, which happens when `DIBS_SESSION`, `CODEX_THREAD_ID` and `CLAUDE_CODE_SESSION_ID` are all unset. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change the [claim semantics](#cli).
+Doctor warns when CLI ownership falls back to a shared name, which happens when `DIBS_SESSION`, `CODEX_THREAD_ID` and `CLAUDE_CODE_SESSION_ID` are all unset. Set a distinct `DIBS_SESSION` per agent session and reuse it across that session's CLI calls. This guidance does not change how [claims](#claims) work.
 
 ## Try the demo
 
