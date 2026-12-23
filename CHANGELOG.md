@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.10
 
 - Pi: `/reload` keeps the session's task claims. Before, it released them, so another agent could take a started task.
 - opencode: `setup` writes the current `mcp.servers.dibs` config, and `setup`, `setup --remove` and `doctor` read both config shapes in `opencode.json` and `opencode.jsonc`. Before, `setup` could add a second `dibs` entry that opencode ignored.
