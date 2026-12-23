@@ -312,6 +312,13 @@ test.skipIf(process.platform !== "darwin")("Things adapter: writes via URL schem
   expect(todos).toHaveLength(0);
   expect(await a.create({ id: "x", name: "a b&c", description: "d", completed: false, started_at: null })).toBe("T1");
   expect(urls[0]).toContain("things:///json?");
+  // Until the link is saved the to-do stays marked, so creating the same task again finds it.
+  expect(todos[0].notes).toBe("d\n\n[dibs:x]");
+  expect((await a.list())[0].description).toBe("d");
+  expect(await a.create({ id: "x", name: "a b&c", description: "d", completed: false, started_at: null })).toBe("T1");
+  expect(todos).toHaveLength(1);
+  await a.linked!("T1", { id: "x", name: "a b&c", description: "d", completed: false, started_at: null });
+  expect(todos[0].notes).toBe("d");
   await a.update("T1", { completed: true });
   // open succeeds but Things never applies the title: update reports it as unapplied.
   vi.useFakeTimers();

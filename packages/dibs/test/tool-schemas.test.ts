@@ -27,10 +27,20 @@ extension({
 	appendEntry() {},
 } as any);
 
-// Field name -> required?, from the arktype schema's JSON schema.
-const zodFields = (schema: any) => { const j = schema.toJsonSchema(); return typeboxFields(j); };
-// For typebox, the object's `required` array lists the required keys.
-const typeboxFields = (schema: any) => Object.fromEntries(Object.keys(schema.properties).map(k => [k, (schema.required ?? []).includes(k)]));
+// Both libraries emit JSON Schema. Reduce it to what a caller may send: drop descriptions, and write a union of literals as one sorted enum.
+const shape = (s: any): any => {
+	if (Array.isArray(s)) return s.map(shape);
+	if (!s || typeof s !== "object") return s;
+	if (s.anyOf?.every((o: any) => "const" in o)) return { type: s.anyOf[0].type, enum: s.anyOf.map((o: any) => o.const).sort() };
+	// additionalProperties: Pi refuses unknown fields and MCP ignores them.
+	const { properties, required, ...rest } = s;
+	for (const k of ["$schema", "description", "additionalProperties"]) delete rest[k];
+	const out = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, shape(v)]));
+	if (out.enum) out.enum.sort();
+	if (out.anyOf) out.anyOf.sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+	if (properties) Object.assign(out, { properties: Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, shape(v)])), required: [...(required as string[] ?? [])].sort() });
+	return out;
+};
 
 // Tools only the MCP server exposes. Pi renders its own panel, so it has no todo_panel tool.
 const MCP_ONLY = ["todo_panel"];
@@ -41,7 +51,7 @@ test("pi and mcp expose the same todo_* tools", () => {
 });
 
 for (const name of Object.keys(piTools)) {
-	test(`${name} has the same fields and required fields in mcp (arktype) and pi (typebox)`, () => {
-		expect(zodFields(captured.zod[name]!)).toEqual(typeboxFields(piTools[name]));
+	test(`${name} has the same fields, types and allowed values in mcp (arktype) and pi (typebox)`, () => {
+		expect(shape(captured.zod[name]!.toJsonSchema())).toEqual(shape(JSON.parse(JSON.stringify(piTools[name]))));
 	});
 }
