@@ -36,7 +36,8 @@ packages/dibs/src/core/ctx.ts         Ctx: host-neutral cwd/trust/session/exec
 packages/dibs/src/cli/index.ts        dibs CLI
 packages/dibs/src/cli/mcp.ts          dibs mcp: task tools over MCP (stdio or HTTP)
 packages/dibs/src/cli/postinstall.ts  Creates ~/.dibs on package install when absent
-packages/dibs/skills/     Shared skill; plugins/<name>/ overrides same paths
+packages/dibs/skills/     Shared skill; plugins/<name>/ overrides same paths. After an edit, copy SKILL.md to
+                          plugins/codex/skills/dibs/ (Codex drops symlinks; a test compares the two)
 plugins/<name>/          Per-agent integration (pi, claude-code, codex, opencode, cursor)
 scripts/build-agent.ts  Builds dist/<name> = shared + agent overrides
 packages/dibs/src/core/adapters/sync.ts    Adapter interface and 3-way two-way sync engine
@@ -153,7 +154,7 @@ On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHAN
 | Pi | `@dibs.ai/pi` (npm) | yes | yes | `pi install npm:@dibs.ai/pi` or `dibs setup pi` |
 | OpenCode TUI panel | `@dibs.ai/opencode` (npm) | yes | yes | Add `"plugins": ["@dibs.ai/opencode"]` to `cli.json` ([plugins/opencode/README.md](plugins/opencode/README.md)). `dibs setup opencode` installs skill + MCP only; it does not write `cli.json` |
 | Claude Code | marketplace + `plugins/claude-code` | yes (`plugin.json`, `.claude-plugin/marketplace.json`) | no npm; stable GitHub Releases attach a `dibs-claude-code-<version>.tar.gz` built by `vp run build:agent claude-code` | `/plugin install dibs --marketplace arobida/dibs`, or install from the release tarball / `dist/claude-code` |
-| Codex | `plugins/codex/plugin.json` | yes | no registry publish | `dibs setup codex`, or `vp run build:agent codex` for a local plugin root |
+| Codex | `plugins/codex/plugin.json` | yes | `.agents/plugins/marketplace.json` in this repo (skill only) | `dibs setup codex`, or `vp run build:agent codex` for a local plugin root |
 | Cursor | skill + MCP via setup | no | no | `dibs setup cursor` copies the shared skill and MCP config from core |
 
 Configs point `$schema` at `https://raw.githubusercontent.com/arobida/dibs/v<version>/packages/dibs/schema.json` ([`packages/dibs/src/core/config.ts`](packages/dibs/src/core/config.ts)), the release tag, so that URL returns 404 until the tag is pushed.

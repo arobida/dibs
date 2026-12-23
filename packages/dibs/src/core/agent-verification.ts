@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { DoctorCheck } from "./doctor.ts";
 import { parseJsonc } from "./store.ts";
 
-import { agentHosts, hosts, type AgentHost } from "./agents.ts";
+import { agentHosts, at, hosts, type AgentHost } from "./agents.ts";
 export { agentHosts, type AgentHost };
 const known = (value: string | undefined): value is AgentHost => (agentHosts as readonly string[]).includes(value ?? "");
 export function agentFromClient(name: string | undefined): AgentHost | undefined {
@@ -106,21 +106,23 @@ export function agentChecks(cwd: string, agent?: AgentHost): DoctorCheck[] {
 				}
 			} catch (error: any) { if (error.code !== "ENOENT") add("warn", `Agent configuration unreadable or invalid: ${codexConfig}`); }
 		}
-		const { mcpFiles, mcpKey, command: declared } = hosts[agent];
+		const { mcpFiles, mcpKeys, command: declared } = hosts[agent];
 		const configs = mcpFiles.flatMap(([project, home]) => [join(cwd, project), join(homedir(), home)]);
 		for (const path of configs) {
 			const config = readJson(path);
-			const server = config?.[mcpKey]?.dibs;
-			if (isDibsMcpCommand(declared(server))) {
+			const server = mcpKeys.map((key) => at(config, key)?.dibs).find((entry) => isDibsMcpCommand(declared(entry)));
+			if (server) {
 				evidence = true;
 				add(server?.enabled === false || server?.disabled === true ? "warn" : "pass", `dibs MCP declaration present: ${path}; enabled state, installed package and live tools not verified.`);
 			}
 		}
 		if (agent === "opencode") {
-			for (const path of [join(cwd, "cli.json"), join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode/cli.json")]) {
-				const config = readJson(path);
-				if (!Array.isArray(config?.plugins)) continue;
-				for (const entry of config.plugins) {
+			// opencode has no project cli.json.
+			const path = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "opencode/cli.json");
+			const plugins = readJson(path)?.plugins;
+			if (Array.isArray(plugins)) {
+				for (const plugin of plugins) {
+					const entry = typeof plugin === "string" ? plugin : plugin?.package;
 					if (typeof entry !== "string") continue;
 					let matches = /^@dibs\.ai\/opencode(?:@[^\s]+)?$/.test(entry);
 					if (!matches && /^(?:\/|\.\.?\/|~\/)/.test(entry)) {

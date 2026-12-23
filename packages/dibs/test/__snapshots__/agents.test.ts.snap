@@ -169,7 +169,7 @@ exports[`cursor setup files and checks 1`] = `
 ",
     "project/.cursor/skills/dibs/SKILL.md": "(file)",
   },
-  "message": "Setup commands/files completed; not proof of installed or runtime tools. Restart cursor. Skill and MCP setup only; no native panel installed.",
+  "message": "Setup commands/files completed; not proof of installed or runtime tools. Restart cursor. Skill and MCP setup only; no native panel installed. cursor-agent loads the MCP server only after you approve it: run \`cursor-agent mcp enable dibs\` in this folder.",
   "status": "configured",
 }
 `;
@@ -214,17 +214,18 @@ exports[`opencode setup files and checks 1`] = `
     "project/.opencode/skills/dibs/SKILL.md": "(file)",
     "project/opencode.json": "{
   "mcp": {
-    "dibs": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@dibs.ai/dibs@latest",
-        "mcp"
-      ],
-      "enabled": true,
-      "environment": {
-        "DIBS_AGENT": "opencode"
+    "servers": {
+      "dibs": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@dibs.ai/dibs@latest",
+          "mcp"
+        ],
+        "environment": {
+          "DIBS_AGENT": "opencode"
+        }
       }
     }
   }

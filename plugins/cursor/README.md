@@ -14,6 +14,12 @@ If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), run `dibs s
 
 Restart Cursor, then look for `dibs` under Customize -> Skills. You can also run `/dibs` in chat.
 
+`cursor-agent` loads the MCP server only after you approve it. Run this in the project folder:
+
+```sh
+cursor-agent mcp enable dibs
+```
+
 To install from a local checkout instead:
 
 ```sh
@@ -30,7 +36,7 @@ Docs: https://cursor.com/docs/context/skills
 To configure the MCP server manually, add this to `.cursor/mcp.json`:
 
 ```json
-{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"]}}}
+{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"],"env":{"DIBS_AGENT":"cursor"}}}}
 ```
 
 If `@dibs.ai/dibs` is installed globally, use `"command": "dibs", "args": ["mcp"]`.

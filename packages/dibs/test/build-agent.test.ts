@@ -30,3 +30,13 @@ test("the Claude Code marketplace source holds the hooks, MCP server and shared 
 	build("claude-code", root, out);
 	expect(lstatSync(join(out, "skills")).isSymbolicLink()).toBe(false);
 });
+
+test("the Codex marketplace source holds a real copy of the shared skill, because Codex drops symlinks", () => {
+	const root = resolve(import.meta.dirname, "../../..");
+	const [plugin] = JSON.parse(readFileSync(join(root, ".agents/plugins/marketplace.json"), "utf8")).plugins;
+	const source = join(root, plugin.source.path), skill = join(source, "skills/dibs/SKILL.md");
+	expect(JSON.parse(readFileSync(join(source, "plugin.json"), "utf8")).name).toBe("dibs");
+	for (const path of [join(source, "skills"), join(source, "skills/dibs"), skill]) expect(lstatSync(path).isSymbolicLink()).toBe(false);
+	// Differs? Run: cp packages/dibs/skills/dibs/SKILL.md plugins/codex/skills/dibs/SKILL.md
+	expect(readFileSync(skill, "utf8")).toBe(readFileSync(join(root, "packages/dibs/skills/dibs/SKILL.md"), "utf8"));
+});

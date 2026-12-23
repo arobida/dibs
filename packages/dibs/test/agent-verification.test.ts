@@ -50,8 +50,17 @@ test("Codex skill, TOML, Claude user MCP, OpenCode cli.json, and JSONC MCP decla
  expect(JSON.stringify(agentChecks(cwd, "codex"))).toContain("MCP declaration present");
  put(join(cwd, ".claude.json"), JSON.stringify({ mcpServers: { dibs: { command: "dibs", args: ["mcp"] } } }));
  expect(JSON.stringify(agentChecks(cwd, "claude-code"))).toContain("MCP declaration present");
- put(join(cwd, "cli.json"), JSON.stringify({ plugins: ["@dibs.ai/opencode"] }));
- expect(JSON.stringify(agentChecks(cwd, "opencode"))).toContain("opencode dibs TUI plugin configured");
+ vi.stubEnv("XDG_CONFIG_HOME", "");
+ put(join(cwd, "cli.json"), JSON.stringify({ plugins: ["@dibs.ai/opencode"] })); // opencode does not read a project cli.json
+ expect(JSON.stringify(agentChecks(cwd, "opencode"))).not.toContain("opencode dibs TUI plugin configured");
+ for (const entry of ["@dibs.ai/opencode", { package: "@dibs.ai/opencode" }]) {
+  put(join(cwd, ".config/opencode/cli.json"), JSON.stringify({ plugins: [entry] }));
+  expect(JSON.stringify(agentChecks(cwd, "opencode"))).toContain("opencode dibs TUI plugin configured");
+ }
+ for (const mcp of [{ dibs: { command: ["dibs", "mcp"] } }, { servers: { dibs: { command: ["dibs", "mcp"] } } }]) {
+  put(join(cwd, "opencode.jsonc"), `// mine\n${JSON.stringify({ mcp })}`);
+  expect(JSON.stringify(agentChecks(cwd, "opencode"))).toContain("MCP declaration present");
+ }
  put(join(cwd, ".cursor/mcp.json"), '// jsonc comment\n{"mcpServers":{"dibs":{"command":"npx","args":["-y","@dibs.ai/dibs@latest","mcp"],},},}\n');
  expect(JSON.stringify(agentChecks(cwd, "cursor"))).toContain("MCP declaration present");
  put(join(cwd, ".cursor/mcp.json"), JSON.stringify({ mcpServers: { dibs: { command: "echo", args: ["@dibs.ai/dibs", "mcp"] } } }));

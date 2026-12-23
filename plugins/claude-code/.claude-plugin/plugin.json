@@ -1,7 +1,7 @@
 {
   "name": "dibs",
   "version": "0.1.9",
-  "description": "Track multi-step work as tasks with the dibs CLI (skill for Claude Code).",
+  "description": "Track multi-step work as tasks: dibs skill, MCP tools, session hook and task panel for Claude Code.",
   "license": "MIT",
   "author": {
     "name": "arobida",

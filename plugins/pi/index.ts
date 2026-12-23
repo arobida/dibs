@@ -167,7 +167,8 @@ export default function taskPanel(pi: ExtensionAPI) {
 	});
 	pi.registerShortcut("ctrl+shift+t", { description: "Toggle tasks", handler: async () => { collapsed = !collapsed; tui?.requestRender(); } });
 	pi.registerShortcut("ctrl+shift+v", { description: "Cycle task view (current/project/completed)", handler: async () => { view = views[(views.indexOf(view) + 1) % views.length]; tui?.requestRender(); } });
-	pi.on("session_shutdown", async (_event, ctx) => { closeLive(); try { await releaseClaims(openStore(toCtx(pi, ctx)).file, claim(ctx)); } catch {} });
+	// /reload keeps the session and its process, so its claims stay.
+	pi.on("session_shutdown", async (event, ctx) => { closeLive(); if (event.reason !== "reload") try { await releaseClaims(openStore(toCtx(pi, ctx)).file, claim(ctx)); } catch {} });
 	pi.on("session_start", async (_event, ctx) => { closeLive(); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${String(error)}`, "error"); } });
 	// Reload the store before each prompt so tasks other agents wrote show up; adapters sync on task tool calls, not here.
 	pi.on("before_agent_start", async (_event, ctx) => { try { await refresh(ctx); } catch {} });

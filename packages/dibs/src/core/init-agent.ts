@@ -6,7 +6,7 @@ import { ask } from "./util.ts";
 import { parseJsonc } from "./store.ts";
 import type { Ctx } from "./ctx.ts";
 import { agentChecks, agentSetupInstruction } from "./agent-verification.ts";
-import { hosts, type AgentHost } from "./agents.ts";
+import { at, hosts, type AgentHost } from "./agents.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shippedSkill = () => readFileSync(join(here, "../../skills/dibs/SKILL.md"));
@@ -19,6 +19,10 @@ function readAgentConfig(path: string): { config: any; manual: boolean } {
 	if (text?.trim()) try { JSON.parse(text); } catch { manual = true; }
 	return { config: text === undefined ? {} : parseJsonc(text, path), manual };
 }
+
+const isObject = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
+// The agent's project MCP config files that exist (a dangling symlink counts).
+const projectConfigs = (cwd: string, agent: AgentHost) => hosts[agent].mcpFiles.map(([project]) => join(cwd, project)).filter(lstat);
 
 function writeAgentConfig(path: string, config: object) {
 	const mode = statSync(path, { throwIfNoEntry: false })?.mode;
@@ -101,14 +105,17 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 				if (servers.some(server => server.name === "dibs")) return result("pending", "Project skill preserved/installed. Existing dibs MCP server preserved; review it in Codex before making changes. Restart Codex; runtime tools remain unverified.");
 				await exec("codex", ["mcp", "add", "dibs", "--env", "DIBS_AGENT=codex", "--", ...mcp]);
 			} else {
-				const path = join(ctx.cwd, hosts[agent].mcpFiles[0][0]);
-				const object = (value: unknown): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value);
-				const { config, manual } = readAgentConfig(path);
-				const key = hosts[agent].mcpKey;
-				if (!object(config) || (config[key] !== undefined && !object(config[key]))) return result("pending", `Invalid MCP object; ${path} preserved. Repair manually, then rerun init. Runtime tools unverified.`);
-				if (Object.hasOwn(config[key] ?? {}, "dibs")) return result("pending", `Existing dibs MCP entry in ${path} preserved; review conflicts manually. Restart the host; runtime tools unverified.`);
+				const { mcpFiles, mcpKeys: keys } = hosts[agent], key = keys[0];
+				const files = projectConfigs(ctx.cwd, agent);
+				if (!files.length) files.push(join(ctx.cwd, mcpFiles[0][0]));
+				for (const file of files) {
+					const { config } = readAgentConfig(file);
+					if (!isObject(config) || keys.some(k => at(config, k) !== undefined && !isObject(at(config, k)))) return result("pending", `Invalid MCP object; ${file} preserved. Repair manually, then rerun init. Runtime tools unverified.`);
+					if (keys.some(k => Object.hasOwn(at(config, k) ?? {}, "dibs"))) return result("pending", `Existing dibs MCP entry in ${file} preserved; review conflicts manually. Restart the host; runtime tools unverified.`);
+				}
+				const path = files[0], { config, manual } = readAgentConfig(path);
 				if (manual) return result("pending", `${path} is a symlink or has comments or trailing commas; left unchanged. Add this under "${key}" by hand, then restart ${agent}:\n"dibs": ${JSON.stringify(hosts[agent].entry(mcp), null, 2)}`);
-				config[key] = { ...config[key], dibs: hosts[agent].entry(mcp) };
+				key.split(".").reduce((o, k) => o[k] ??= {}, config).dibs = hosts[agent].entry(mcp);
 				mkdirSync(dirname(path), { recursive: true });
 				writeAgentConfig(path, config);
 				changedPaths.push(path);
@@ -116,9 +123,11 @@ export async function initAgent(ctx: Ctx, agent: AgentHost | undefined, options:
 		}
 		const panelHint = agent === "opencode"
 			? " Skill and MCP setup only; no TUI panel. Add {\"plugins\":[\"@dibs.ai/opencode\"]} to cli.json for the panel (see plugins/opencode/README.md)."
-			: ["codex", "cursor"].includes(agent)
-				? " Skill and MCP setup only; no native panel installed."
-				: "";
+			: agent === "cursor"
+				? " Skill and MCP setup only; no native panel installed. cursor-agent loads the MCP server only after you approve it: run `cursor-agent mcp enable dibs` in this folder."
+				: agent === "codex"
+					? " Skill and MCP setup only; no native panel installed."
+					: "";
 		return result("configured", `Setup commands/files completed; not proof of installed or runtime tools. ${agent === "pi" ? "Run /reload in Pi" : `Restart ${agent}`}.${panelHint}`);
 	} catch (error: any) {
 		const missing = error?.code === 127 ? " Executable not found on PATH." : "";
@@ -162,19 +171,18 @@ export async function removeAgent(ctx: Ctx, agent: AgentHost, options: { dryRun?
 				else if (shipped) changedPaths.push(file);
 			}
 			if (agent === "codex") await run("codex", ["mcp", "remove", "dibs"]);
-			else {
-				const path = join(ctx.cwd, hosts[agent].mcpFiles[0][0]);
-				if (existsSync(path)) {
-					const { config, manual: byHand } = readAgentConfig(path);
-					const key = hosts[agent].mcpKey;
-					if (config && typeof config === "object" && config[key] && typeof config[key] === "object" && Object.hasOwn(config[key], "dibs")) {
-						if (byHand) manual.push(`${path} is a symlink or has comments or trailing commas; left unchanged. Delete the "dibs" entry under "${key}" by hand.`);
-						else {
-							if (!dry) { delete config[key].dibs; writeAgentConfig(path, config); }
-							changedPaths.push(path);
-						}
-					}
+			else for (const path of projectConfigs(ctx.cwd, agent).filter(existsSync)) {
+				const { config, manual: byHand } = readAgentConfig(path);
+				const keys = hosts[agent].mcpKeys.filter(k => isObject(at(config, k)) && Object.hasOwn(at(config, k), "dibs"));
+				if (!keys.length) continue;
+				if (byHand) { manual.push(`${path} is a symlink or has comments or trailing commas; left unchanged. Delete the "dibs" entry under ${keys.map(k => `"${k}"`).join(" and ")} by hand.`); continue; }
+				for (const key of keys) {
+					delete at(config, key).dibs;
+					// Setup may have added the nested "servers" object, so an empty one goes too.
+					if (key === "mcp.servers" && !Object.keys(config.mcp.servers).length) delete config.mcp.servers;
 				}
+				if (!dry) writeAgentConfig(path, config);
+				changedPaths.push(path);
 			}
 		}
 		const notes = [...kept, ...manual];

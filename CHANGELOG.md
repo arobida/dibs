@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Pi: `/reload` keeps the session's task claims. Before, it released them, so another agent could take a started task.
+- opencode: `setup` writes the current `mcp.servers.dibs` config, and `setup`, `setup --remove` and `doctor` read both config shapes in `opencode.json` and `opencode.jsonc`. Before, `setup` could add a second `dibs` entry that opencode ignored.
+- opencode: `doctor` no longer looks for a project `cli.json`, which opencode does not read, and accepts plugin entries written as objects.
+- Claude Code: the task panel comes back after `/clear`, `/resume` and `/branch`, and the session hook also runs after `/clear` and in forked sessions. The panel needs Claude Code 2.1.328 or later; the README said 2.1.287.
+- Cursor: `setup` and the README say to approve the MCP server with `cursor-agent mcp enable dibs`. `doctor` also finds the skill in `.agents`, `.claude` and `.codex`.
+- Codex: this repo is a Codex plugin marketplace, and its plugin installs the skill. Before, Codex installed the Claude Code plugin from it. The task tools still need `dibs setup codex`.
 - Installing the Claude Code plugin from the marketplace (`dibs setup claude-code`) now includes the task panel and the session hook. Before, it installed only the skill and the MCP tools.
 
 ## 0.1.9

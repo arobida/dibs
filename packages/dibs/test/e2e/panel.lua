@@ -28,6 +28,7 @@ local agents = {
     cmd = 'exec claude --model claude-haiku-5-5 --effort low --plugin-dir "$DIR/plugin"',
     project = "/todos project",
     live = true, -- polls every 3 s
+    clear = true, -- /clear resets the panel's state; the panel must come back without a task change
     cli = true, -- the MCP server's "mcp" call lands in shim.log
   },
   opencode = {
@@ -103,6 +104,15 @@ local function run(name, a)
       expect(b, { "Project tasks (4 open)" }, 15)
       sh({ dir .. "/bin/dibs", "complete", id }, { cwd = dir, env = env })
       expect(b, { "Project tasks (3 open)" }, 15)
+    end
+    if a.clear then
+      step = "/clear"
+      -- From the current view: /clear resets the view to it, so the panel's reply stays the same.
+      type_line(b, "/todos current")
+      expect(b, { "Current tasks" }, 15)
+      type_line(b, "/clear")
+      rex.sleep(3) -- the old panel is still on screen until /clear runs
+      expect(b, { "Current tasks", "No tasks worked on in this session yet" }, 15)
     end
   end)
   if win then L.close(win) end
