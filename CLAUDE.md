@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `vp run build` rebuilds `packages/dibs/lib/` from `src/`. Pi and the opencode panel load core from `lib/`, not `src/`.
 - `vp run build:agent <claude-code|codex|...>` assembles `dist/<agent>`: the shared `packages/dibs/skills` plus `plugins/<agent>` on top.
 - `vp run test:ui` drives real agents in Rex; it is not part of `vp run test`. See CONTRIBUTING.md "UI tests" for prerequisites.
+- `vp run test:e2e [agent ...]` sends a real prompt through each plugin on the local build and checks the tool calls and the store. It spends model tokens; see CONTRIBUTING.md "Plugin end-to-end tests".
 - `vp run bump` and `vp run release` (`release:check` for a dry run) handle versions and publishing; see CONTRIBUTING.md.
 
 ## Architecture

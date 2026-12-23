@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Installing the Claude Code plugin from the marketplace (`dibs setup claude-code`) now includes the task panel and the session hook. Before, it installed only the skill and the MCP tools.
+
 ## 0.1.9
 
 - Breaking: `dibs mcp --global` is rejected. Remove the flag from MCP server entries that pass it, or the server does not start.

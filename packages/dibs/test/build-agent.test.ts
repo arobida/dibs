@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { build } from "../../../scripts/build-agent.ts";
 
 test("plugin files override shared skills; unknown plugin throws", () => {
@@ -17,4 +17,16 @@ test("plugin files override shared skills; unknown plugin throws", () => {
 	expect(() => build("nope", r)).toThrow();
 	expect(() => build("..", r)).toThrow();
 	expect(readFileSync(join(r, "plugins/x/skills/b.md"), "utf8")).toBe("xb");
+});
+
+test("the Claude Code marketplace source holds the hooks, MCP server and shared skill", () => {
+	const root = resolve(import.meta.dirname, "../../..");
+	const [plugin] = JSON.parse(readFileSync(join(root, ".claude-plugin/marketplace.json"), "utf8")).plugins;
+	const source = join(root, plugin.source);
+	expect(JSON.parse(readFileSync(join(source, "hooks/hooks.json"), "utf8")).modules).toEqual(["./register.tsx"]);
+	expect(JSON.parse(readFileSync(join(source, ".mcp.json"), "utf8")).mcpServers.dibs).toBeTruthy();
+	expect(readFileSync(join(source, "skills/dibs/SKILL.md"), "utf8")).toBe(readFileSync(join(root, "packages/dibs/skills/dibs/SKILL.md"), "utf8"));
+	const out = mkdtempSync(join(tmpdir(), "ba-"));
+	build("claude-code", root, out);
+	expect(lstatSync(join(out, "skills")).isSymbolicLink()).toBe(false);
 });

@@ -12,6 +12,7 @@
     "test": "cd packages/dibs && npm run build && vp test run",
     "check": "tsc && vp lint --deny-warnings && vp run test",
     "test:ui": "vp run build && vp run build:agent claude-code && rex do packages/dibs/test/e2e/panel.lua",
+    "test:e2e": "vp run build && node packages/dibs/test/e2e/plugins.ts",
     "build:agent": "node scripts/build-agent.ts",
     "changelog": "node scripts/changelog.ts",
     "release": "deadbolt run --env-file .env.tpl -- node scripts/release.ts",
