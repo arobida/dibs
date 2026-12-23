@@ -3,7 +3,13 @@
 ## Unreleased
 
 - Breaking: `dibs mcp --global` is rejected. Remove the flag from MCP server entries that pass it, or the server does not start.
-- Breaking: over HTTP (`dibs mcp --http`), `todo_status` is refused unless the server is started with `DIBS_SESSION`, and then all clients share that claim owner. Each HTTP request now gets its own session, so one client no longer counts as another's creator.
+- Breaking: dibs no longer reads `.pi-do/` or `~/.pi-do/`. Rename the folder to `.dibs/` (or `~/.dibs/`) to keep its tasks.
+- Breaking: `setup <agent>`, `scope` and `migrate` write only with `--yes`; without it they exit with the command to run. `--dry-run` previews `init`, `setup`, `demo`, `sync`, `scope` and `migrate`. `migrate` accepts only `.dibs` or `.agents/dibs`.
+- Breaking: `complete` refuses a task while any of its blockers is open, as `start` already did; the creator's `--force` overrides. The blocked error names `todo_wait` / `dibs wait` with the blocker ids, and the dibs skill tells a blocked agent to wait and retry instead of stopping.
+- Breaking: adapters sync only tasks whose `human` matches `adapters.<name>.human`, which now defaults to `"me"`. Agent tasks no longer appear in Things. If dibs cannot find your GitHub user, sync fails until you set `DIBS_USER` or `git config github.user`.
+- Breaking: a new task has no `human` unless you set one. Before, `create` and `todo_create` assigned it to your GitHub user.
+- `dibs mcp --http [port]` serves the task tools over HTTP on `127.0.0.1` at `/mcp` (default port 7531). Over HTTP, `todo_status` is refused unless the server is started with `DIBS_SESSION`, and then all clients share that claim owner.
+- The MCP server names the agent in `created_by` and `completed_by` from the client's MCP handshake when `DIBS_AGENT` is unset.
 - The CLI claim owner is `cli:` plus the first of `DIBS_SESSION`, `CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or the agent name, so Codex and Claude Code sessions no longer share a claim. Claims made before the upgrade belong to `cli:codex` or `cli:claude-code`; the new session owners cannot complete those tasks, and `dibs release <id> --yes` frees them.
 - `dibs release <id> --yes` clears a task's claim, whoever holds it, and leaves the task started.
 - `start` refuses a completed task, even with `--force`. Create a new task for follow-up work.
@@ -27,9 +33,7 @@
 - `scope` moves only `todos/` and `sync/` and keeps your other files in both folders. `scope --dry-run` creates no files.
 - `scope` and `migrate` wait for a running sync, and `sync` stops when the store was moved or deleted, so a move no longer duplicates tasks in Things.
 - A store with fields written by a newer dibs can be read but not changed, and `doctor` warns about it.
-- `vp run release` and `vp run bump` read the npm and JSR tokens from deadbolt (`.env.tpl`) instead of the macOS Keychain. Store them as deadbolt items `npm-token` and `jsr-token`.
 - `dibs prime` prints the workflow rule and up to 10 ready tasks; `--hook-json` wraps them for a Claude Code SessionStart hook. The Claude Code plugin runs it on startup, resume and compact, and `doctor` checks the hook is installed. It also says how to read and write `dibs://` links.
-- Breaking: dibs no longer reads `.pi-do/` or `~/.pi-do/`. Rename the folder to `.dibs/` (or `~/.dibs/`) to keep its tasks.
 - `dibs setup <agent> --remove` undoes setup: it deletes the dibs skill and the `dibs` MCP entry and keeps other servers. It needs `--yes` or `--dry-run`.
 - Release docs list which agent plugins npm/CI publish, and which ship only as versioned manifests or setup copies. Stable GitHub Releases attach a Claude Code `build:agent` tarball. `dibs setup opencode` states that the TUI panel still needs a manual `cli.json` `plugins` entry.
 - Runs on Node 20 or later (`engines.node` is `>=20`).
@@ -38,16 +42,13 @@
 - `dibs -v` / `--version` prints the version.
 - Installing `@dibs.ai/dibs` creates `~/.dibs/` (`config.json`, `projects/projects.jsonl`) when absent; `DIBS_NO_POSTINSTALL=1` skips it. `init` creates it too, and `doctor` reports its state as `global-home`.
 - `@dibs.ai/pi` bundles the dibs skill; `@dibs.ai/opencode` marks its opencode peers optional.
-- Breaking: `setup <agent>`, `scope` and `migrate` write only with `--yes`; without it they exit with the command to run. `--dry-run` previews `init`, `setup`, `demo`, `sync`, `scope` and `migrate`. `migrate` accepts only `.dibs` or `.agents/dibs`.
 - `create`, `start`, `complete`, `edit` and `link` print a JSON object with `--json`. `wait --json` includes `elapsed_seconds`.
 - `create --idempotency-key k` returns the existing task when the key was used before. Re-running `start` or `complete` under the same claim is a no-op; `complete --force` updates a completed task's result.
 - Flag forms for positional arguments: `create --name`, `--id` on `start`, `complete`, `edit`, `wait` and `link`, and `resolve --target`. `import --stdin` (or `-`) reads todo.txt from a pipe. `export` never overwrites a file.
 - `dibs task <list|ready|create|start|complete|edit|wait>` aliases the flat task verbs.
 - `dibs --help` lists commands on one screen; `dibs <command> --help` shows that command's options and examples. Unknown commands and flags fail with a pointer to the help.
 - The Things `config.json` schema says the token is entered at the hidden `dibs init --connect` prompt or set with `DIBS_THINGS_TOKEN`; it no longer names the removed `/todos connect things` command.
-- `vp run release` reads the npm and JSR tokens from the macOS Keychain (`npm-token`, `jsr-token`); a `jsr-token` entry also publishes core to JSR without `--jsr`.
 - Prereleases publish as `X.Y.Z-dev.N` under the npm `dev` dist-tag: `npm install @dibs.ai/dibs@dev`. `latest` stays on stable releases.
-- Breaking: `complete` refuses a task while any of its blockers is open, as `start` already did; the creator's `--force` overrides. The blocked error names `todo_wait` / `dibs wait` with the blocker ids, and the dibs skill tells a blocked agent to wait and retry instead of stopping.
 - `created_by` and `completed_by` name the host agent (`claude-code`, `codex`, `pi`) when `DIBS_AGENT` is unset. The Claude Code plugin and `dibs setup` for Codex, Cursor and opencode set `DIBS_AGENT` in the MCP server's environment; existing MCP entries are not rewritten.
 - MCP and Pi `todo_create` take `idempotency_key` and `human`, like `create --idempotency-key` and `--human`.
 - With `--json`, CLI errors print `{"error": "..."}` on stdout (exit 1). Unknown flags print `Unknown flag: --x` and the command's `--help`. `export --json` prints `{action, file, count, skipped}` (plus `text` without a file); `export <file>` prints the count.
@@ -55,6 +56,7 @@
 - `dibs panel` truncates rows to the terminal width (`COLUMNS`). Help lines fit in 100 columns. `init` prompts print no cursor escapes under `NO_COLOR=1` or `TERM=dumb`. `doctor` lists each config path once.
 - The opencode and Claude Code panels follow the todos file, so changes from other agents show up right away. Before, they re-read it every 3 seconds. `todo_panel` takes `since`, the last reply, and waits up to 10 seconds for a change.
 - A sync killed partway no longer duplicates tasks: the next one picks up where it stopped. Until a new Things to-do is linked, its notes end with `[dibs:<task id>]`.
+- `vp run release` and `vp run bump` read the npm and JSR tokens from the deadbolt items `npm-token` and `jsr-token` (`.env.tpl`). A `jsr-token` item also publishes core to JSR without `--jsr`.
 
 ## 0.1.8
 

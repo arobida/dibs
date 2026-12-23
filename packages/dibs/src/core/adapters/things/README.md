@@ -41,7 +41,7 @@ Each dibs project syncs with the Things project of the same name (the project fo
 - Renaming either project breaks the match; dibs then creates a new Things project.
 - Not synced: started time, result, parent/subtasks (Things has projects, headings and checklists rather than subtasks), and Things' when/deadline, tags, areas, projects, headings and checklists.
 - Deletions are never propagated in either direction.
-- The URL scheme does not return the new to-do's id to a command-line caller. dibs tags the notes with a temporary `[dibs:<id>]` marker, waits up to about 5 seconds to find the to-do, then removes the marker. If Things takes longer, the sync fails and retries, and the retry can create a duplicate.
+- The URL scheme does not return the new to-do's id to a command-line caller. dibs ends the notes with a temporary `[dibs:<id>]` marker, waits up to about 5 seconds to find the to-do, and removes the marker once the link is saved. If Things takes longer, that sync fails, and the next one finds the to-do by its marker.
 - Adding uses `open -g` so Things stays in the background, but macOS may still launch it.
 - No live updates: Things has no folder to watch.
 - A sync failure does not block the local change: Pi shows a notice, the MCP server logs to stderr, and `dibs sync` exits 1.
