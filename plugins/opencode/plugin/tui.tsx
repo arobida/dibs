@@ -5,9 +5,10 @@ import { createSignal, For, Show, onCleanup } from "solid-js"
 import { glyph, panel as panelOf, views } from "@dibs.ai/dibs/core/panel.ts"
 import { findRoot, openStore } from "@dibs.ai/dibs/core/store.ts"
 import { LiveTasks } from "@dibs.ai/dibs/core/live.ts"
+import { findId, readTasks } from "@dibs.ai/dibs/core/tasks.ts"
 import type { Ctx } from "@dibs.ai/dibs/core/ctx.ts"
+import { taskCalls } from "./calls.ts"
 
-// U: theme token names beyond text.base are undocumented, so plain hex colours.
 const COLOR = { done: "#5faf5f", started: "#d7af00", open: "#808080" }
 
 export default Plugin.define({
@@ -16,13 +17,13 @@ export default Plugin.define({
 		const [view, setView] = createSignal<(typeof views)[number]>("current")
 		const [collapsed, setCollapsed] = createSignal(false)
 		const [tasks, setTasks] = createSignal<LiveTasks["tasks"] | null>(null)
-		const mine = new Set<string>()
-		// U: `location` shape is undocumented; fall back to the process cwd.
-		const cwd = (context.location as any)?.directory ?? process.cwd()
+		// Tasks worked on, per root session: opencode reports every session's events here, and a subagent's work counts for its root.
+		const [mine, setMine] = createSignal<Record<string, string[]>>({})
+		const cwd = context.location?.directory ?? process.cwd()
 
 		// Same trust and temp-store rules as the CLI; the panel only lists, so it never needs exec.
 		const ctx: Ctx = { cwd, trusted: () => process.env.DIBS_TRUST === "1" || !!findRoot(cwd), sessionId: () => process.env.DIBS_SESSION ?? cwd, exec: async () => ({ stdout: "", stderr: "not available in the opencode panel", code: 127 }) }
-		const panel = () => { const t = tasks(); return t && panelOf(t, view(), mine) }
+		const panel = (session: string) => { const t = tasks(); return t && panelOf(t, view(), new Set(mine()[context.data.session.root(session)])) }
 		let live: LiveTasks | undefined
 		// Reopens when the store moved (scope change, migrate); a store that cannot be read hides the panel.
 		const refresh = (): void => {
@@ -38,27 +39,20 @@ export default Plugin.define({
 			} catch { setTasks(null) }
 		}
 
-		// U: server-event payload shape is not documented. Look for any {tool, input} object whose tool
-		// name contains "todo_" anywhere in the event, and treat that as a task tool call.
-		const scan = (o: any, depth = 0): any => {
-			if (!o || typeof o !== "object" || depth > 5) return
-			if (typeof o.tool === "string" && o.tool.includes("todo_")) return o
-			for (const v of Object.values(o)) { const r = scan(v, depth + 1); if (r) return r }
-		}
-		let timer: any
-		const stop = context.data.listen(({ details }: any) => {
-			const hit = scan(details)
-			if (!hit) return
-			// Replies carry the full id; the input id may be a short prefix.
-			const raw = hit.output ?? hit.result ?? hit.state?.output ?? ""
-			const out = typeof raw === "string" ? raw : JSON.stringify(raw)
-			const full = /task (\S+) "/.exec(out)?.[1]
-			const parent = /; parent ([^\s;]+)/.exec(out)?.[1]
-			if (full && /todo_(edit|status)$/.test(hit.tool)) mine.add(full)
-			else if (full && hit.tool.endsWith("todo_create") && parent && mine.has(parent)) mine.add(full)
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const onTool = ({ data }: { data: { sessionID: string; metadata?: Record<string, unknown> } }) => {
+			const calls = taskCalls(data.metadata)
+			if (!calls) return
+			try {
+				const { file } = openStore(ctx), items = readTasks(file), root = context.data.session.root(data.sessionID)
+				const ids = calls.ids.flatMap((id) => { try { return [findId(items, id, file)] } catch { return [] } })
+				if (ids.length) setMine((all) => ({ ...all, [root]: [...new Set([...(all[root] ?? []), ...ids])] }))
+			} catch {} // refresh() below hides the panel when the store cannot be read
 			clearTimeout(timer)
 			timer = setTimeout(refresh, 200)
-		})
+		}
+		// A script that fails halfway has still made its earlier calls.
+		const stops = [context.data.on("session.tool.success", onTool), context.data.on("session.tool.failed", onTool)]
 
 		const cycle = () => { setView(views[(views.indexOf(view()) + 1) % views.length]) }
 		const toggle = () => setCollapsed(!collapsed())
@@ -75,13 +69,13 @@ export default Plugin.define({
 
 		context.ui.slot({
 			append: "session.composer.top",
-			render: () => {
+			render: (props) => {
 				refresh()
 				// Backup for changes the file watcher misses.
 				const poll = setInterval(refresh, 30_000)
 				onCleanup(() => clearInterval(poll))
 				return (
-					<Show when={panel()}>
+					<Show when={panel(props.sessionID)}>
 						{(p) => (
 							<box flexDirection="column">
 								<text fg="#5fafd7">{`● ${p().title}  ctrl+shift+v: view`}</text>
@@ -96,6 +90,6 @@ export default Plugin.define({
 				)
 			},
 		})
-		return () => { stop(); clearTimeout(timer); live?.close() }
+		return () => { for (const stop of stops) stop(); clearTimeout(timer); live?.close() }
 	},
 })
