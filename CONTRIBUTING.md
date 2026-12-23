@@ -13,7 +13,9 @@ Issues and pull requests are welcome. Keep changes small and covered by tests.
 ```
 plugins/pi/index.ts      Extension entry point: tools, /todos command, shortcuts, panel, watcher
 packages/dibs/src/core/todo.ts        Task type and todo.txt line parse/format/validation
-packages/dibs/src/core/store.ts       Settings, scopes, store paths, project registry, migrate/scope moves
+packages/dibs/src/core/store.ts       Settings, scopes, store paths, migrate/scope moves
+packages/dibs/src/core/config.ts      config.json reading and writing, pinned $schema URL
+packages/dibs/src/core/registry.ts    Project registry in ~/.dibs/projects/projects.jsonl
 packages/dibs/src/core/identity.ts    Agent name and GitHub user resolution
 packages/dibs/src/core/init-adapter.ts   Consent-based project adapter selection
 packages/dibs/src/core/init-connection.ts  Private Things credentials and read-only connection probe
@@ -23,10 +25,16 @@ packages/dibs/src/core/doctor.ts      Read-only installation, storage, and ident
 packages/dibs/src/core/util.ts        Shared helpers: ~ expansion, file lock, JSONL reader
 packages/dibs/src/core/tasks.ts       Actions on the dibs JSONL todos file (the one store)
 packages/dibs/src/core/panel.ts       Task panel views shared by the agents
+packages/dibs/src/core/live.ts        LiveTasks: a todos file's tasks, reloaded on change, for panels
+packages/dibs/src/core/watch.ts       Debounced watcher for one file
+packages/dibs/src/core/format.ts      Reply text and JSON for task actions
+packages/dibs/src/core/links.ts       dibs:// links: make, resolve, add to Markdown
+packages/dibs/src/core/prime.ts       Session context for agents (dibs prime)
+packages/dibs/src/core/agents.ts      Skill folders and MCP config shape per agent
 packages/dibs/src/core/tools.ts       Task tool params to store actions, shared by the MCP server and Pi
 packages/dibs/src/core/ctx.ts         Ctx: host-neutral cwd/trust/session/exec
 packages/dibs/src/cli/index.ts        dibs CLI
-packages/dibs/src/cli/mcp.ts          dibs mcp: task tools over MCP (stdio)
+packages/dibs/src/cli/mcp.ts          dibs mcp: task tools over MCP (stdio or HTTP)
 packages/dibs/src/cli/postinstall.ts  Creates ~/.dibs on package install when absent
 packages/dibs/skills/     Shared skill; plugins/<name>/ overrides same paths
 plugins/<name>/          Per-agent integration (pi, claude-code, codex, opencode, cursor)
@@ -105,7 +113,7 @@ Cut a prerelease from any branch with a clean tree:
 vp run bump dev --dry-run              # preview next X.Y.Z-dev.N
 vp run bump dev --no-publish           # bump, tag, push; CI publishes
 # or publish from this machine:
-npm login && vp run bump dev
+vp run bump dev                        # reads the tokens from deadbolt, see Credentials
 ```
 
 Install with `npm install @dibs.ai/dibs@dev` (same for `@dibs.ai/pi` and `@dibs.ai/opencode`). A `dev` release never moves `latest`. JSR has no dist-tags; core prereleases publish to JSR but do not satisfy an unpinned import.
@@ -118,14 +126,14 @@ Stable bumps require `main`, synced with `origin/main`, and a clean tree:
 vp run bump patch --dry-run            # or minor|major|x.y.z
 vp run bump patch --no-publish         # bump, changelog, tag, push; CI publishes
 # or publish from this machine:
-npm login && vp run bump patch
+vp run bump patch                      # reads the tokens from deadbolt, see Credentials
 ```
 
 On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHANGELOG.md`: it promotes a non-empty `## Unreleased` section to `## <version>`, leaves an existing `## <version>` section unchanged, or generates a `## <version>` section from non-release commits since the previous stable `vX.Y.Z` tag. Prerelease `dev` bumps leave `CHANGELOG.md` unchanged. Preview with `vp run changelog <x.y.z> --dry-run`.
 
 ### What bump and release do
 
-[`scripts/bump.ts`](scripts/bump.ts) runs type checks, tests and build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`) along with any `CHANGELOG.md` update, commits, tags `v<version>`, and atomically pushes the commit and tag. Without `--no-publish` it then runs [`scripts/release.ts`](scripts/release.ts). With `--no-publish`, the `release` workflow publishes when the tag lands (and creates a GitHub Release for stable tags).
+[`scripts/bump.ts`](scripts/bump.ts) runs `vp run check` (type checks, lint, tests) and the build, writes the new version to every `package.json`, `jsr.json`, and plugin manifest (`plugins/claude-code/.claude-plugin/plugin.json`, `plugins/codex/plugin.json`, `.claude-plugin/marketplace.json`) along with any `CHANGELOG.md` update, commits, tags `v<version>`, and atomically pushes the commit and tag. Without `--no-publish` it then runs [`scripts/release.ts`](scripts/release.ts). With `--no-publish`, the `release` workflow publishes when the tag lands (and creates a GitHub Release for stable tags).
 
 `vp run release` runs under `deadbolt run --env-file .env.tpl`, which sets `NPM_TOKEN` and `JSR_TOKEN` from the deadbolt items `npm-token` and `jsr-token`, then publishes core first and the agent packages after it. Core also goes to JSR when `--jsr` is set or `JSR_TOKEN` is non-empty, so a `jsr-token` item makes `vp run release` publish to JSR without `--jsr`. It requires a clean tree, matching versions in every package, a `## <version>` section in `CHANGELOG.md` for stable releases, and a `v<version>` tag that points to HEAD and matches `origin`. A stable tag must be reachable from `origin/main` (retries stay valid after later main commits). It skips registry versions already live. Preview with `vp run release:check` (or `vp run release --dry-run`). A failed push can be retried with `git push --atomic origin HEAD refs/tags/v<version>` before running the release command. Manual workflow dispatch on `release.yml` can republish an existing tag or run a dry-run.
 
@@ -148,7 +156,7 @@ On stable releases, [`scripts/changelog.ts`](scripts/changelog.ts) updates `CHAN
 | Codex | `plugins/codex/plugin.json` | yes | no registry publish | `dibs setup codex`, or `vp run build:agent codex` for a local plugin root |
 | Cursor | skill + MCP via setup | no | no | `dibs setup cursor` copies the shared skill and MCP config from core |
 
-Configs point `$schema` at `https://raw.githubusercontent.com/arobida/dibs/v<version>/packages/dibs/schema.json` ([`packages/dibs/src/core/store.ts`](packages/dibs/src/core/store.ts)), the release tag, so that URL returns 404 until the tag is pushed.
+Configs point `$schema` at `https://raw.githubusercontent.com/arobida/dibs/v<version>/packages/dibs/schema.json` ([`packages/dibs/src/core/config.ts`](packages/dibs/src/core/config.ts)), the release tag, so that URL returns 404 until the tag is pushed.
 
 ## Documentation
 
