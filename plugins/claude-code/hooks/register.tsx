@@ -15,7 +15,9 @@ const color = { done: 'green', started: 'yellow', open: undefined } as const
 let last = ''
 let server: string | undefined // the name /mcp lists this plugin's dibs server under
 
-async function refresh($: EngineInterface) {
+// Resolves true when follow() should ask again at once. With `wait`, the server holds its reply until the tasks change.
+async function refresh($: EngineInterface, wait = false): Promise<boolean> {
+  const asked = await $.clock.now()
   const v = await read($, view)
   const ids = await read($, mine)
   try {
@@ -24,18 +26,30 @@ async function refresh($: EngineInterface) {
       if (!c.isConnected) throw new Error(c.message)
       server = c.server
     }
-    const r = await $.mcp.call(server, 'todo_panel', { view: v, mine: ids })
+    const r = await $.mcp.call(server, 'todo_panel', { view: v, mine: ids, ...(wait && last ? { since: last } : {}) })
     const text = r.content?.find((c: any) => c.type === 'text')?.text
     if (r.isError || typeof text !== 'string') throw new Error('dibs failed')
-    if (text === last) return
+    // The view or the session's tasks changed while the call was held: this reply is for the old ones.
+    if ((await read($, view)) !== v || (await read($, mine)).length !== ids.length) return true
+    // A quick unchanged reply means the server does not hold calls (dibs before `since`): leave it to the timer.
+    if (text === last) return (await $.clock.now()) - asked > 1000
     const p = JSON.parse(text) as Panel
     last = text
     await update($, panel, () => p)
+    return true
   } catch {
     server = undefined
     last = ''
     await update($, panel, () => null)
+    return false
   }
+}
+
+let following = false
+async function follow($: EngineInterface) {
+  if (following) return
+  following = true
+  try { while (await refresh($, true)); } finally { following = false }
 }
 
 export const register: Register = on => {
@@ -46,7 +60,7 @@ export const register: Register = on => {
       argumentHint: '[current|project|completed|toggle]',
     })
     await refresh($)
-    $.clock.every(3000, () => refresh($))
+    $.clock.every(3000, () => follow($)) // restarts following after an error
     return next(e)
   })
 

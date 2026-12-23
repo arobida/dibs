@@ -27,6 +27,13 @@ test("mcp server exposes the six task tools", async () => {
 		const pan = JSON.parse(text(await client.callTool({ name: "todo_panel", arguments: { view: "project" } })));
 		expect(pan.title).toMatch(/^Project tasks \(/);
 		expect(JSON.stringify(pan.rows)).toContain("mcp thing");
+		const since = text(await client.callTool({ name: "todo_panel", arguments: { view: "project" } }));
+		const held = client.callTool({ name: "todo_panel", arguments: { view: "project", since } });
+		expect(await Promise.race([held, new Promise((r) => setTimeout(r, 500, "waiting"))])).toBe("waiting");
+		await client.callTool({ name: "todo_create", arguments: { name: "pushed", description: "" } });
+		expect(text(await held)).toContain("pushed");
+		// A stale `since` answers at once.
+		expect(text(await client.callTool({ name: "todo_panel", arguments: { view: "project", since } }))).toContain("pushed");
 		expect(text(await client.callTool({ name: "todo_list", arguments: {} }))).toContain("mcp thing");
 		const waited = JSON.parse(text(await client.callTool({ name: "todo_wait", arguments: { ids: [id], timeout_seconds: 1 } })));
 		expect(waited.open).toEqual([id]);

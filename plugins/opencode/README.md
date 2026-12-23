@@ -42,7 +42,7 @@ If `@dibs.ai/dibs` is installed globally, use `"command": ["dibs", "mcp"]`.
 
 ## Task panel
 
-A live task panel (views `current`/`project`/`completed`, like the Pi panel) appears above the prompt in a session view. It does not show on the start screen. The panel refreshes every 3 seconds.
+A live task panel (views `current`/`project`/`completed`, like the Pi panel) appears above the prompt in a session view. It does not show on the start screen. The panel refreshes when the todos file changes, and every 30 seconds as a backup.
 
 The panel is a TUI-only plugin, so add the published package to `cli.json` (docs: https://opencode.ai/docs/cli/plugins):
 

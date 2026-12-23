@@ -37,7 +37,7 @@ If `@dibs.ai/dibs` is installed globally (`npm i -g @dibs.ai/dibs`), use `"comma
 
 ## Task panel
 
-A live task panel sits above the prompt. It shows the panel title, then each task as `✓`, `◐` or `○` with its id and name, `+N more` when rows are cut, or an empty-state message. It refreshes at session start, every 3 seconds, and after any `todo_` tool call. The panel reads tasks by calling the plugin's own dibs MCP server with `todo_panel`, a tool that returns the panel as JSON and never syncs adapters. The panel does not run the dibs CLI, `npx`, or a shell. Tasks this session touched are tracked by the full id in each tool reply and passed to `todo_panel` as `mine`. A `tool.offer` hook keeps `todo_panel` from the model, which uses `todo_list`.
+A live task panel sits above the prompt. It shows the panel title, then each task as `✓`, `◐` or `○` with its id and name, `+N more` when rows are cut, or an empty-state message. It refreshes at session start, after any `todo_` tool call, and when another agent changes a task. The panel reads tasks by calling the plugin's own dibs MCP server with `todo_panel`, a tool that returns the panel as JSON and never syncs adapters. The server holds each call for up to 10 seconds and answers when the todos file changes; with a dibs version that does not hold calls, the panel asks every 3 seconds. The panel does not run the dibs CLI, `npx`, or a shell. Tasks this session touched are tracked by the full id in each tool reply and passed to `todo_panel` as `mine`. A `tool.offer` hook keeps `todo_panel` from the model, which uses `todo_list`.
 
 Use `/todos` to cycle views, `/todos current|project|completed` to pick one, and `/todos toggle` to collapse or expand the panel.
 

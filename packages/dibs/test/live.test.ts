@@ -29,9 +29,11 @@ test("a bad file fires error, keeps the last tasks, and recovers", () => {
 		writeFileSync(file, "{broken\n");
 		live.refresh();
 		expect(live.tasks).toBe(before);
+		expect(live.error).toBeInstanceOf(Error);
 		writeFileSync(file, "");
 		live.refresh();
 		expect(seen).toEqual(["error", "change"]);
+		expect(live.error).toBeUndefined();
 	} finally { live.close(); }
 });
 

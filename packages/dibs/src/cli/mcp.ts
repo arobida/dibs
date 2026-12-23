@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { CLIENT_INFO_META_KEY, McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createMcpHonoApp, localhostHostValidation } from "@modelcontextprotocol/hono";
@@ -11,7 +12,9 @@ import { agentFromClient } from "../core/agent-verification.ts";
 import { listTasks } from "../core/tasks.ts";
 import { syncAll } from "../core/adapters/sync-all.ts";
 import { panel } from "../core/panel.ts";
+import { LiveTasks } from "../core/live.ts";
 import type { Ctx } from "../core/ctx.ts";
+import type { Task } from "../core/todo.ts";
 
 export async function serveMcp(ctx: Ctx, opts: { port?: number } = {}) {
 // Sync failures go to stderr only; stdout is the protocol.
@@ -78,12 +81,21 @@ server.registerTool("todo_panel", {
 	inputSchema: type({
 		"view?": type("'current' | 'project' | 'completed'").describe("Panel view; default current"),
 		"mine?": type("string[]").describe("Full ids of tasks this session touched"),
+		"since?": type("string").describe("The last reply. While it is still current, the call waits up to 10 seconds for a change"),
 	}),
-}, async ({ view, mine }: any) => {
+}, async ({ view, mine, since }: any, c: any) => {
+	let live: LiveTasks | undefined;
 	try {
-		const tasks = listTasks(openStore(ctx).file);
-		return { content: [{ type: "text" as const, text: JSON.stringify(panel(tasks, view ?? "current", new Set(mine ?? []))) }] };
+		const { file } = openStore(ctx);
+		const render = (tasks: Task[]) => JSON.stringify(panel(tasks, view ?? "current", new Set(mine ?? [])));
+		if (since === undefined) return { content: [{ type: "text" as const, text: render(listTasks(file)) }] };
+		live = new LiveTasks(file);
+		// The abort (timeout or client gone) only ends the wait.
+		if (render(live.tasks) === since) await once(live, "change", { signal: AbortSignal.any([c.mcpReq.signal, AbortSignal.timeout(10_000)]) }).catch(() => {});
+		if (live.error) throw live.error;
+		return { content: [{ type: "text" as const, text: render(live.tasks) }] };
 	} catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
+	finally { live?.close(); }
 });
 server.registerTool("todo_wait", {
 	description: d.wait,

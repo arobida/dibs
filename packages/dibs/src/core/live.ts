@@ -10,6 +10,8 @@ import { watchFile } from "./watch.ts";
 export class LiveTasks extends EventTarget {
 	readonly file: string;
 	tasks: Task[];
+	/** Why the last read failed; undefined while `tasks` is current. */
+	error: unknown;
 	#stop = (): void => {};
 
 	/** Throws if the file cannot be read. */
@@ -21,8 +23,8 @@ export class LiveTasks extends EventTarget {
 		try { this.#stop = watchFile(file, () => this.refresh()); } catch {}
 	}
 	refresh(): void {
-		try { this.tasks = readTasks(this.file); }
-		catch (error) { this.dispatchEvent(new CustomEvent("error", { detail: error })); return; }
+		try { this.tasks = readTasks(this.file); this.error = undefined; }
+		catch (error) { this.error = error; this.dispatchEvent(new CustomEvent("error", { detail: error })); return; }
 		this.dispatchEvent(new CustomEvent("change"));
 	}
 	close(): void { this.#stop(); }

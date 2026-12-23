@@ -7,8 +7,8 @@ import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
 import { migrate, setScope, openStore } from "@dibs.ai/dibs/core/store.ts";
 import { descriptions as d, runTool } from "@dibs.ai/dibs/core/tools.ts";
-import { exportTodos, importTodos, listTasks, releaseClaims } from "@dibs.ai/dibs/core/tasks.ts";
-import { watchFile } from "@dibs.ai/dibs/core/watch.ts";
+import { exportTodos, importTodos, releaseClaims } from "@dibs.ai/dibs/core/tasks.ts";
+import { LiveTasks } from "@dibs.ai/dibs/core/live.ts";
 import { syncAll as syncAllCore } from "@dibs.ai/dibs/core/adapters/sync-all.ts";
 import type { Ctx } from "@dibs.ai/dibs/core/ctx.ts";
 import { glyph, panel, shown as shownCore, views, type View } from "@dibs.ai/dibs/core/panel.ts";
@@ -16,7 +16,10 @@ import { glyph, panel, shown as shownCore, views, type View } from "@dibs.ai/dib
 const toCtx = (pi: ExtensionAPI, ctx: ExtensionContext): Ctx => ({ cwd: ctx.cwd, trusted: () => ctx.isProjectTrusted(), sessionId: () => ctx.sessionManager.getSessionId(), exec: (cmd, args, opts) => pi.exec(cmd, args, opts) });
 
 export default function taskPanel(pi: ExtensionAPI) {
-	let tasks: Task[] = [];
+	// Follows the task storage, so tasks other agents add show up right away.
+	let live: LiveTasks | undefined;
+	const tasks = (): Task[] => live?.tasks ?? [];
+	const closeLive = () => { live?.close(); live = undefined; };
 	let collapsed = false;
 	// Tasks this Pi session created/started/completed/edited; saved as session entries so resume restores them.
 	const mine = new Set<string>();
@@ -42,10 +45,10 @@ export default function taskPanel(pi: ExtensionAPI) {
 		return syncing;
 	}
 
-	const shown = () => shownCore(tasks, view, mine);
+	const shown = () => shownCore(tasks(), view, mine);
 
 	function render(theme: Theme, width: number): string[] {
-		const p = panel(tasks, view, mine);
+		const p = panel(tasks(), view, mine);
 		const lines = [`${theme.fg("accent", "●")} ${theme.fg("accent", p.title)} ${theme.fg("dim", "ctrl+shift+v: view")}`];
 		if (collapsed) lines.push(theme.fg("dim", "  ctrl+shift+t to expand"));
 		else if (p.empty) lines.push(theme.fg("dim", `  ${p.empty}`));
@@ -59,9 +62,18 @@ export default function taskPanel(pi: ExtensionAPI) {
 
 	async function refresh(ctx: ExtensionContext) {
 		// The panel reads the store as-is: mutations already synced, and remote edits arrive via explicit list or watchers.
-		const data = listTasks(openStore(toCtx(pi, ctx)).file);
-		if (!Array.isArray(data)) throw new Error("Invalid task list");
-		tasks = data;
+		const { file } = openStore(toCtx(pi, ctx));
+		if (live?.file === file) {
+			live.refresh();
+			if (live.error) throw live.error;
+			return;
+		}
+		closeLive();
+		live = new LiveTasks(file);
+		live.addEventListener("change", () => { try { show(ctx); } catch {} });
+		show(ctx);
+	}
+	function show(ctx: ExtensionContext) {
 		if (!ctx.hasUI) return;
 		ctx.ui.setWidget("dex-panel", (t, theme) => {
 			tui = t;
@@ -133,7 +145,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 				if (global) want = want.slice(0, -9).trim();
 				const mig = want.match(/^migrate\s+(\.dibs|\.agents\/dibs)$/);
 				const sc = want.match(/^scope\s+(project|global)$/);
-				if (mig || sc) { ctx.ui.notify(mig ? await migrate(toCtx(pi, ctx), mig[1]) : await setScope(toCtx(pi, ctx), sc![1]), "info"); void watchStore(ctx); await refresh(ctx); return; }
+				if (mig || sc) { ctx.ui.notify(mig ? await migrate(toCtx(pi, ctx), mig[1]) : await setScope(toCtx(pi, ctx), sc![1]), "info"); await refresh(ctx); return; }
 				const io = want.match(/^(export|import)\s+(.+)$/);
 				if (io) {
 					const path = resolve(ctx.cwd, home(io[2].trim()));
@@ -155,14 +167,8 @@ export default function taskPanel(pi: ExtensionAPI) {
 	});
 	pi.registerShortcut("ctrl+shift+t", { description: "Toggle tasks", handler: async () => { collapsed = !collapsed; tui?.requestRender(); } });
 	pi.registerShortcut("ctrl+shift+v", { description: "Cycle task view (current/project/completed)", handler: async () => { view = views[(views.indexOf(view) + 1) % views.length]; tui?.requestRender(); } });
-	// Live panel: reload when the task storage changes, so tasks other agents add show up right away.
-	let unwatch = () => {};
-	async function watchStore(ctx: ExtensionContext) {
-		unwatch(); unwatch = () => {};
-		try { unwatch = watchFile(openStore(toCtx(pi, ctx)).file, () => { refresh(ctx).catch(() => {}); }); } catch {}
-	}
-	pi.on("session_shutdown", async (_event, ctx) => { unwatch(); try { await releaseClaims(openStore(toCtx(pi, ctx)).file, claim(ctx)); } catch {} });
-	pi.on("session_start", async (_event, ctx) => { void watchStore(ctx); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); } });
+	pi.on("session_shutdown", async (_event, ctx) => { closeLive(); try { await releaseClaims(openStore(toCtx(pi, ctx)).file, claim(ctx)); } catch {} });
+	pi.on("session_start", async (_event, ctx) => { closeLive(); restore(ctx); try { await refresh(ctx); } catch (error) { if (ctx.hasUI) ctx.ui.notify(`Tasks: ${error}`, "error"); } });
 	// Reload the store before each prompt so tasks other agents wrote show up; adapters sync on task tool calls, not here.
 	pi.on("before_agent_start", async (_event, ctx) => { try { await refresh(ctx); } catch {} });
 }
