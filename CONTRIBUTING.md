@@ -77,6 +77,20 @@ Accept the trust prompt, then run `/exit`. Panel runs go in `dibs-dev/ui/`, scen
 
 To test one agent, run `rex do packages/dibs/test/e2e/panel.lua agent=pi|claude|opencode`. Runs share the Claude Code folder, so a second run started during the first stops with a lock error.
 
+## Plugin end-to-end tests
+
+`vp run test:e2e` tests all five agent plugins (Pi, Claude Code, Codex, opencode and Cursor) against this checkout. It packs the local build, runs `dibs setup` for each agent in its own folder under `../dibs-dev/plugins/`, and sends each agent one prompt that uses every task tool except `todo_panel`, which the UI tests cover for Claude Code. It then checks the recorded tool calls and the task store. The agents run in parallel. The test also checks that:
+
+- the installed skill loads
+- `dibs` refuses a blocked task and a task claimed by another session
+- `todo_wait` returns when another process completes the task
+
+The test spends model tokens and is not part of `vp run test`. It needs `pi`, `claude`, `codex`, `opencode` and `cursor-agent` on `PATH`, each signed in. It does not need Rex.
+
+To test some of the agents, name them: `vp run test:e2e codex cursor`. A failed run keeps its folder and prints the path; `calls.json` in each agent's folder lists the tool calls. Set `KEEP=1` to keep a passing run.
+
+Setup for Pi, Claude Code and Codex writes to a temporary config folder, so your own installs are not changed. Wrappers around `npm` and `claude` replace the published Pi package and the GitHub marketplace with this checkout. The agents then run with your own sign-in and load the plugin that setup installed.
+
 ## Releasing
 
 All three packages (`@dibs.ai/dibs`, `@dibs.ai/pi`, `@dibs.ai/opencode`) share one version. Each release is a repo tag `v<version>`. npm dist-tag `latest` is stable only; `dev` is the prerelease channel (`X.Y.Z-dev.N`).
