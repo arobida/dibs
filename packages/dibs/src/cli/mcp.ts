@@ -5,7 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { createMcpHonoApp, localhostHostValidation } from "@modelcontextprotocol/hono";
 import { serve } from "@hono/node-server";
 import { type } from "arktype";
-import { descriptions as d, runTool } from "../core/tools.ts";
+import { descriptions as d, hints, runTool } from "../core/tools.ts";
 import { openStore, version } from "../core/store.ts";
 import { agentName } from "../core/identity.ts";
 import { agentFromClient } from "../core/agent-verification.ts";
@@ -25,7 +25,14 @@ async function sync() {
 	} catch (e) { console.error(`sync failed: ${String(e)}`); }
 }
 
-const S = (desc: string) => type("string").describe(desc);
+// A field with its description for the model; `expected` keeps the type in error messages, where arktype would print the description.
+const F = (def: any, description: string) => { const t = type(def as "unknown"); return t.configure({ description, expected: t.description }); };
+const S = (desc: string) => F("string", desc);
+// Models fill unused fields with null, so null means not given. The advertised schema stays free of null.
+const input = (shape: Record<string, any>) => {
+	const std = type(shape)["~standard"];
+	return { "~standard": { ...std, validate: (v: unknown) => std.validate(v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null)) : v) } };
+};
 const Id = S(d.id);
 function createServer() {
 const session = process.env.DIBS_SESSION ?? randomUUID();
@@ -42,21 +49,21 @@ async function act(server: McpServer, action: string, p: Record<string, any>, c:
 }
 
 const server = new McpServer({ name: "dibs", version });
-const tool = (name: string, description: string, shape: Record<string, any>, action = name.slice(5)) => server.registerTool(name, { description, inputSchema: type(shape) }, async (params: any, c: any) => {
+const tool = (name: string, description: string, shape: Record<string, any>, action = name.slice(5)) => server.registerTool(name, { description, annotations: hints[name], inputSchema: input(shape) }, async (params: any, c: any) => {
 	try { return { content: [{ type: "text" as const, text: await act(server, action, { ...params }, c) }] }; }
 	catch (e: any) { return { content: [{ type: "text" as const, text: e.message ?? String(e) }], isError: true }; }
 });
 tool("todo_list", d.list, {
-	"query?": type("string | string[]").describe(d.query),
-	"ready?": type("boolean").describe(d.ready),
-	"open?": type("boolean").describe(d.open),
+	"query?": F("string | string[]", d.query),
+	"ready?": F("boolean", d.ready),
+	"open?": F("boolean", d.open),
 	"human?": S(d.listHuman),
 });
 tool("todo_create", d.create, {
 	name: S(d.name),
 	description: S(d.description),
 	"parent?": S(d.parent),
-	"blocked_by?": type("string[]").describe(d.blockedBy),
+	"blocked_by?": F("string[]", d.blockedBy),
 	"human?": S(d.createHuman),
 	"idempotency_key?": S(d.idempotencyKey),
 });
@@ -65,23 +72,24 @@ tool("todo_edit", d.edit, {
 	"name?": S(d.newName),
 	"description?": S(d.newDescription),
 	"human?": S(d.editHuman),
-	"blocked_by?": type("string[]").describe(d.editBlockedBy),
+	"blocked_by?": F("string[]", d.editBlockedBy),
 });
 tool("todo_status", d.status, {
 	id: Id,
 	status: type("'started' | 'completed'"),
 	"result?": S(d.result),
-	"force?": type("boolean").describe(d.force),
+	"force?": F("boolean", d.force),
 });
 tool("todo_link", d.link, { id: Id });
 tool("todo_link_resolve", d.linkResolve, { url: S(d.url) }, "resolve");
 tool("todo_link_add", d.linkAdd, { id: Id, file: S(d.file), "heading?": S(d.heading) });
 server.registerTool("todo_panel", {
+	annotations: hints.todo_panel,
 	description: "Task panel rows for agent UIs (JSON). Not for answering the user: use todo_list.",
-	inputSchema: type({
-		"view?": type("'current' | 'project' | 'completed'").describe("Panel view; default current"),
-		"mine?": type("string[]").describe("Full ids of tasks this session touched"),
-		"since?": type("string").describe("The last reply. While it is still current, the call waits up to 10 seconds for a change"),
+	inputSchema: input({
+		"view?": F("'current' | 'project' | 'completed'", "Panel view; default current"),
+		"mine?": F("string[]", "Full ids of tasks this session touched"),
+		"since?": F("string", "The last reply. While it is still current, the call waits up to 10 seconds for a change"),
 	}),
 }, async ({ view, mine, since }: any, c: any) => {
 	let live: LiveTasks | undefined;
@@ -98,10 +106,11 @@ server.registerTool("todo_panel", {
 	finally { live?.close(); }
 });
 server.registerTool("todo_wait", {
+	annotations: hints.todo_wait,
 	description: d.wait,
-	inputSchema: type({
-		ids: type("string[] >= 1").describe(d.ids),
-		"timeout_seconds?": type("1 <= number.integer <= 3600").describe(d.timeout),
+	inputSchema: input({
+		ids: F("string[] >= 1", d.ids),
+		"timeout_seconds?": F("1 <= number.integer <= 3600", d.timeout),
 	}),
 }, async ({ ids, timeout_seconds }: any, c: any) => {
 	const token = c.mcpReq._meta?.progressToken;

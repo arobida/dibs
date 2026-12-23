@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { type Task } from "@dibs.ai/dibs/core/todo.ts";
 import { home } from "@dibs.ai/dibs/core/util.ts";
 import { migrate, setScope, openStore } from "@dibs.ai/dibs/core/store.ts";
-import { descriptions as d, runTool } from "@dibs.ai/dibs/core/tools.ts";
+import { descriptions as d, hints, runTool } from "@dibs.ai/dibs/core/tools.ts";
 import { exportTodos, importTodos, releaseClaims } from "@dibs.ai/dibs/core/tasks.ts";
 import { LiveTasks } from "@dibs.ai/dibs/core/live.ts";
 import { syncAll as syncAllCore } from "@dibs.ai/dibs/core/adapters/sync-all.ts";
@@ -93,7 +93,7 @@ export default function taskPanel(pi: ExtensionAPI) {
 	const Id = Type.String({ description: d.id });
 	const Blockers = Type.Array(Type.String(), { description: d.blockedBy });
 	const tool = (name: string, description: string, parameters: any, action = name.slice(5)) => pi.registerTool({
-		name, label: "Tasks", description, parameters: { ...parameters, additionalProperties: false }, // unknown fields fail loudly instead of being dropped
+		name, label: "Tasks", description, annotations: hints[name], parameters: { ...parameters, additionalProperties: false }, // unknown fields fail loudly instead of being dropped
 		// Shown to the user as one family (`todo › create …`); the model still sees flat tools.
 		renderCall(args: any, theme: Theme, context: any) {
 			const key = args.name ?? args.id ?? args.url ?? args.query ?? (args.ready ? "ready" : args.open ? "open" : "");

@@ -1,10 +1,10 @@
 import { expect, test, vi } from "vite-plus/test";
 
 // Capture the arktype schemas the MCP server registers, without starting a stdio transport.
-const captured = vi.hoisted(() => ({ zod: {} as Record<string, any> }));
+const captured = vi.hoisted(() => ({ zod: {} as Record<string, any>, hints: {} as Record<string, any> }));
 vi.mock("@modelcontextprotocol/server", () => ({
 	McpServer: class {
-		registerTool(name: string, config: any) { captured.zod[name] = config.inputSchema; }
+		registerTool(name: string, config: any) { captured.zod[name] = config.inputSchema; captured.hints[name] = config.annotations; }
 		async connect() {}
 	},
 	WebStandardStreamableHTTPServerTransport: class {},
@@ -18,9 +18,9 @@ await serveMcp({} as any);
 const { default: extension } = await import("../../../plugins/pi/index.ts");
 
 // Capture the typebox schemas the Pi extension registers.
-const piTools: Record<string, any> = {};
+const piTools: Record<string, any> = {}, piHints: Record<string, any> = {};
 extension({
-	registerTool: (tool: any) => { piTools[tool.name] = tool.parameters; },
+	registerTool: (tool: any) => { piTools[tool.name] = tool.parameters; piHints[tool.name] = tool.annotations; },
 	registerCommand() {},
 	registerShortcut() {},
 	on() {},
@@ -52,6 +52,23 @@ test("pi and mcp expose the same todo_* tools", () => {
 
 for (const name of Object.keys(piTools)) {
 	test(`${name} has the same fields, types and allowed values in mcp (arktype) and pi (typebox)`, () => {
-		expect(shape(captured.zod[name]!.toJsonSchema())).toEqual(shape(JSON.parse(JSON.stringify(piTools[name]))));
+		expect(shape(captured.zod[name]!["~standard"].jsonSchema.input({ target: "draft-2020-12" }))).toEqual(shape(JSON.parse(JSON.stringify(piTools[name]))));
 	});
 }
+
+test("every tool says whether it is read-only, the same in mcp and pi", () => {
+	for (const [name, hint] of Object.entries(captured.hints)) {
+		expect(typeof hint?.readOnlyHint, name).toBe("boolean");
+		if (!MCP_ONLY.includes(name)) expect(piHints[name]).toEqual(hint);
+	}
+	expect(Object.keys(captured.hints).filter((n) => captured.hints[n].readOnlyHint).sort()).toEqual(["todo_link", "todo_link_resolve", "todo_panel", "todo_wait"]);
+});
+
+test("mcp treats null as not given, and errors name the expected type", async () => {
+	const check = (name: string, v: unknown) => captured.zod[name]!["~standard"].validate(v);
+	expect(await check("todo_create", { name: "x", description: "", parent: null, blocked_by: null })).toEqual({ value: { name: "x", description: "" } });
+	const message = async (name: string, v: unknown) => (await check(name, v)).issues.map((i: any) => i.message).join();
+	expect(await message("todo_create", { name: null, description: "" })).toContain("must be a string");
+	expect(await message("todo_create", { name: "x", description: "", parent: 5 })).toContain("must be a string");
+	expect(await message("todo_wait", { ids: ["a"], timeout_seconds: 0 })).toContain("integer");
+});

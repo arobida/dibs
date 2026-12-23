@@ -9,7 +9,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 vi.mock("@earendil-works/pi-tui", () => ({ truncateToWidth: (t: string) => t, Text: class { setText() {} render() { return []; } } }));
 vi.mock("@earendil-works/pi-coding-agent", () => ({ getAgentDir: () => `${process.env.HOME}/.pi/agent` }));
 process.env.DIBS_HOME = mkdtempSync(join(tmpdir(), "dibs-home-"));
-const { listNote, runTool } = await import("../src/core/tools.ts");
+const { listNote, listText, runTool } = await import("../src/core/tools.ts");
 const { default: extension } = await import("../../../plugins/pi/index.ts");
 
 // Temp store per test; DIBS_FILE keeps the real ~/.dibs untouched.
@@ -120,3 +120,13 @@ test("todo_list still returns tasks when an adapter sync fails", async () => {
 		await vi.waitFor(() => expect(err).toContain("dex: sync failed"));
 	} finally { await client.close(); rmSync(dir, { recursive: true, force: true }); }
 }, 30000);
+
+test("a long list is cut to whole tasks under Pi's 50 KB limit and stays valid JSON", () => {
+	const tasks = Array.from({ length: 100 }, (_, i) => ({ id: `p-${i}`, name: "é", description: "é".repeat(500), completed: false, started_at: null }));
+	const text = listText(tasks), rows = JSON.parse(text), last = rows.pop();
+	expect(Buffer.byteLength(text)).toBeLessThan(50 * 1024);
+	expect(rows).toEqual(tasks.slice(0, rows.length));
+	expect(last).toEqual({ omitted: 100 - rows.length, note: expect.stringContaining("open: true") });
+	expect(listText(tasks.slice(0, 3))).toBe(JSON.stringify(tasks.slice(0, 3)));
+	expect(listText([])).toBe("[]");
+});
