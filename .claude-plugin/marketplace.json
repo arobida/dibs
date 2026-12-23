@@ -15,12 +15,7 @@
         "name": "arobida",
         "url": "https://github.com/arobida"
       },
-      "source": "./",
-      "strict": false,
-      "mcpServers": "./plugins/claude-code/.mcp.json",
-      "skills": [
-        "./packages/dibs/skills/"
-      ]
+      "source": "./plugins/claude-code"
     }
   ]
 }

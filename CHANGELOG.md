@@ -55,6 +55,7 @@
 - `dibs panel` truncates rows to the terminal width (`COLUMNS`). Help lines fit in 100 columns. `init` prompts print no cursor escapes under `NO_COLOR=1` or `TERM=dumb`. `doctor` lists each config path once.
 - The opencode and Claude Code panels follow the todos file, so changes from other agents show up right away. Before, they re-read it every 3 seconds. `todo_panel` takes `since`, the last reply, and waits up to 10 seconds for a change.
 - A sync killed partway no longer duplicates tasks: the next one picks up where it stopped. Until a new Things to-do is linked, its notes end with `[dibs:<task id>]`.
+- Installing the Claude Code plugin from the marketplace (`dibs setup claude-code`) now includes the task panel and the session hook. Before, it installed only the skill and the MCP tools.
 
 ## 0.1.8
 
