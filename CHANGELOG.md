@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- opencode: the panel's Current view lists the tasks the session worked on. Before, it stayed empty, because opencode reports MCP calls in a shape the panel did not read. The view counts subagents' tasks and leaves out other sessions'.
+- `@dibs.ai/opencode` needs `@opentui/core` and `@opentui/solid` 0.8.0 or later, as `@opencode/plugin` does.
+
 ## 0.1.10
 
 - Pi: `/reload` keeps the session's task claims. Before, it released them, so another agent could take a started task.
