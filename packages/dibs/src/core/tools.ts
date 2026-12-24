@@ -7,7 +7,7 @@ import type { Ctx } from "./ctx.ts";
 
 // Tool and parameter descriptions shared by the MCP server (arktype) and the Pi extension (typebox).
 export const descriptions = {
-	list: "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3).",
+	list: "List tasks as a JSON array, or a sentence saying why when nothing matches. ready: true lists only open, unclaimed, unblocked tasks. Ids are short and project-prefixed (e.g. proj-a1b2c3). A list over 50 KB is cut and ends with an {omitted, note} object.",
 	create: "Create a task. Returns its id.",
 	edit: "Change a task. Give only the fields to change; at least one is required.",
 	status: "Start or complete a task. Starting claims it for this session.",
@@ -39,6 +39,22 @@ export const descriptions = {
 	timeout: "Give up after this many seconds (default 600)",
 };
 
+// What each tool may do, as MCP tool annotations; Pi uses the same names. A client assumes the worst of a missing hint.
+const reads = { readOnlyHint: true, openWorldHint: false };
+const adds = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const overwrites = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+export const hints: Record<string, { readOnlyHint: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint: boolean }> = {
+	todo_list: { ...adds, idempotentHint: true }, // not read-only: it syncs the enabled adapters first
+	todo_create: adds,
+	todo_edit: overwrites,
+	todo_status: overwrites, // force can take a claim or replace a result
+	todo_link: reads,
+	todo_link_resolve: reads,
+	todo_link_add: adds,
+	todo_wait: reads,
+	todo_panel: reads,
+};
+
 const queries = (q: unknown): string[] => (Array.isArray(q) ? q : [q]).filter((x): x is string => typeof x === "string" && x.trim() !== "");
 
 // An empty list result as a sentence, so an agent doesn't read [] as "those tasks don't exist" without knowing why.
@@ -48,6 +64,15 @@ export function listNote(out: string, params: Record<string, any>): string {
 	if (!q.length && !filters.length) return "No tasks in this store yet.";
 	const what = [...(q.length ? [`query ${q.map((x) => JSON.stringify(x)).join(" or ")}`] : []), ...filters].join(", ");
 	return `No tasks match ${what}. A query is case-insensitive plain text matched against each task's id, name and description; pass an array to match any of several (e.g. ["proj-a1b2c3", "proj-d4e5f6"]). Words like OR are matched literally.`;
+}
+
+// Whole tasks as a JSON array of at most about 50 KB, the most Pi lets a tool return. Tasks that do not fit are counted in a last {omitted, note} object.
+export function listText(tasks: Task[]): string {
+	const rows = tasks.map((t) => JSON.stringify(t));
+	let size = 0;
+	const fit = rows.findIndex((row) => (size += Buffer.byteLength(row) + 1) > 50_000);
+	if (fit >= 0) rows.splice(fit, Infinity, JSON.stringify({ omitted: tasks.length - fit, note: "List cut at 50 KB. Narrow it with query, open: true or ready: true. The CLI prints every task: dibs list --json" }));
+	return `[${rows.join(",")}]`;
 }
 
 export type ToolOpts = { creator: string; claim: string; sync: () => Promise<void>; signal?: AbortSignal };
@@ -73,7 +98,7 @@ export async function runTool(ctx: Ctx, action: string, params: Record<string, a
 		// An array query matches tasks that match any of its items; each item is plain text, not search syntax.
 		const filter = { query: queries(query), human: human || undefined };
 		const tasks = (p.ready ? readyTasks : listTasks)(file, filter);
-		return { text: listNote(JSON.stringify(p.open ? tasks.filter((t) => !t.completed) : tasks), p) };
+		return { text: listNote(listText(p.open ? tasks.filter((t) => !t.completed) : tasks), p) };
 	}
 	const who = { claim: o.claim, force: !!force };
 	let r;
